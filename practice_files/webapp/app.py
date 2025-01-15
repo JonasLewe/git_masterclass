@@ -63,6 +63,35 @@ def create_app(config_name="development"):
             return jsonify({"error": "Task not found"}), 404
         return jsonify({"task": task})
 
+    @app.route("/api/tasks/<int:task_id>", methods=["PUT"])
+    def update_task(task_id):
+        task = next((t for t in tasks if t["id"] == task_id), None)
+        if task is None:
+            return jsonify({"error": "Task not found"}), 404
+        data = request.get_json()
+        if "title" in data:
+            task["title"] = data["title"]
+        if "description" in data:
+            task["description"] = data["description"]
+        if "priority" in data:
+            try:
+                validate_priority(data["priority"])
+                task["priority"] = data["priority"]
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 400
+        if "completed" in data:
+            task["completed"] = bool(data["completed"])
+        return jsonify({"message": "Task updated", "task": task})
+
+    @app.route("/api/tasks/<int:task_id>", methods=["DELETE"])
+    def delete_task(task_id):
+        nonlocal tasks
+        task = next((t for t in tasks if t["id"] == task_id), None)
+        if task is None:
+            return jsonify({"error": "Task not found"}), 404
+        tasks = [t for t in tasks if t["id"] != task_id]
+        return jsonify({"message": "Task deleted"})
+
     return app
 
 
