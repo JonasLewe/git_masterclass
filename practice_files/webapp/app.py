@@ -3,6 +3,8 @@
 from flask import Flask, jsonify, request
 
 from .config import config
+from .errors import register_error_handlers
+from .logging_config import setup_logging
 from .utils import validate_priority
 
 
@@ -11,28 +13,51 @@ def create_app(config_name="development"):
     app = Flask(__name__)
     app.config.from_object(config[config_name])
 
+    register_error_handlers(app)
+    setup_logging(app)
+
     # In-memory task storage (for learning purposes)
     tasks = []
     next_id = 1
 
     @app.route("/health")
     def health_check():
-        return jsonify({"status": "healthy", "version": "0.2.0"})
+        return jsonify({"status": "healthy", "version": "0.3.0"})
 
     @app.route("/api/tasks", methods=["GET"])
     def list_tasks():
         result = tasks
+
         # Filter by completion status
         status = request.args.get("status")
         if status == "completed":
             result = [t for t in result if t["completed"]]
         elif status == "pending":
             result = [t for t in result if not t["completed"]]
+
         # Filter by priority
         priority = request.args.get("priority")
         if priority:
             result = [t for t in result if t["priority"] == priority]
-        return jsonify({"tasks": result, "count": len(result)})
+
+        # Pagination
+        page = request.args.get("page", 1, type=int)
+        per_page = request.args.get("per_page", 20, type=int)
+        per_page = min(per_page, 100)  # Cap at 100
+
+        total = len(result)
+        start = (page - 1) * per_page
+        end = start + per_page
+        paginated = result[start:end]
+
+        return jsonify({
+            "tasks": paginated,
+            "count": len(paginated),
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "pages": (total + per_page - 1) // per_page if total > 0 else 0,
+        })
 
     @app.route("/api/tasks", methods=["POST"])
     def create_task():
@@ -40,11 +65,13 @@ def create_app(config_name="development"):
         data = request.get_json()
         if not data or "title" not in data:
             return jsonify({"error": "Title is required"}), 400
+
         priority = data.get("priority", "medium")
         try:
             validate_priority(priority)
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
+
         task = {
             "id": next_id,
             "title": data["title"],
@@ -54,6 +81,7 @@ def create_app(config_name="development"):
         }
         tasks.append(task)
         next_id += 1
+        app.logger.info("Task created: %s (id=%d)", task["title"], task["id"])
         return jsonify({"message": "Task created", "task": task}), 201
 
     @app.route("/api/tasks/<int:task_id>", methods=["GET"])
@@ -68,6 +96,7 @@ def create_app(config_name="development"):
         task = next((t for t in tasks if t["id"] == task_id), None)
         if task is None:
             return jsonify({"error": "Task not found"}), 404
+
         data = request.get_json()
         if "title" in data:
             task["title"] = data["title"]
@@ -81,6 +110,7 @@ def create_app(config_name="development"):
                 return jsonify({"error": str(e)}), 400
         if "completed" in data:
             task["completed"] = bool(data["completed"])
+
         return jsonify({"message": "Task updated", "task": task})
 
     @app.route("/api/tasks/<int:task_id>", methods=["DELETE"])
@@ -90,6 +120,7 @@ def create_app(config_name="development"):
         if task is None:
             return jsonify({"error": "Task not found"}), 404
         tasks = [t for t in tasks if t["id"] != task_id]
+        app.logger.info("Task deleted: id=%d", task_id)
         return jsonify({"message": "Task deleted"})
 
     return app
