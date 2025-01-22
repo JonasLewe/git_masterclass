@@ -5,6 +5,7 @@ from flask import Flask, jsonify, request
 from .config import config
 from .errors import register_error_handlers
 from .logging_config import setup_logging
+from .search import search_tasks, sort_tasks
 from .utils import validate_priority
 
 
@@ -28,6 +29,11 @@ def create_app(config_name="development"):
     def list_tasks():
         result = tasks
 
+        # Search
+        query = request.args.get("q")
+        if query:
+            result = search_tasks(result, query)
+
         # Filter by completion status
         status = request.args.get("status")
         if status == "completed":
@@ -40,10 +46,15 @@ def create_app(config_name="development"):
         if priority:
             result = [t for t in result if t["priority"] == priority]
 
+        # Sort
+        sort_by = request.args.get("sort", "id")
+        sort_order = request.args.get("order", "asc")
+        result = sort_tasks(result, sort_by, reverse=(sort_order == "desc"))
+
         # Pagination
         page = request.args.get("page", 1, type=int)
         per_page = request.args.get("per_page", 20, type=int)
-        per_page = min(per_page, 100)  # Cap at 100
+        per_page = min(per_page, 100)
 
         total = len(result)
         start = (page - 1) * per_page
