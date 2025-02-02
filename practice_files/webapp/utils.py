@@ -35,6 +35,7 @@ def parse_date(date_string):
     formats = [
         "%Y-%m-%d",
         "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
         "%d/%m/%Y",
     ]
     for fmt in formats:
@@ -50,3 +51,10 @@ def truncate(text, length=50):
     if len(text) <= length:
         return text
     return text[: length - 3] + "..."
+
+
+def count_words(text):
+    """Count the number of words in a text."""
+    if not text:
+        return 0
+    return len(text.split())
