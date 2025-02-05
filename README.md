@@ -43,3 +43,27 @@ python -m pytest webapp/tests/ -v
 cd practice_files/infrastructure
 docker-compose up
 ```
+
+## Project Structure
+
+```
+practice_files/
+├── webapp/
+│   ├── app.py           # Flask application factory
+│   ├── config.py        # Configuration classes
+│   ├── models.py        # Data models
+│   ├── utils.py         # Helper functions
+│   ├── search.py        # Search & sort
+│   ├── errors.py        # Error handlers
+│   ├── validators.py    # Input validation
+│   ├── middleware.py     # Rate limiting
+│   ├── bulk.py          # Bulk operations
+│   ├── export.py        # Data export
+│   ├── stats.py         # Statistics
+│   └── tests/           # Test suite
+└── infrastructure/
+    ├── Dockerfile
+    ├── docker-compose.yml
+    ├── deploy.yaml      # Kubernetes manifests
+    └── .github/workflows/ci.yml
+```
