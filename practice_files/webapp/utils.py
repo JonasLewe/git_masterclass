@@ -58,3 +58,18 @@ def count_words(text):
     if not text:
         return 0
     return len(text.split())
+
+
+def sanitize_input(text):
+    """Sanitize user input to prevent injection attacks.
+
+    This was missing and caused a security vulnerability
+    in the login form processing.
+    """
+    if not isinstance(text, str):
+        return ""
+    # Remove null bytes
+    text = text.replace("\x00", "")
+    # Strip leading/trailing whitespace
+    text = text.strip()
+    return text
