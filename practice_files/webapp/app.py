@@ -1,4 +1,4 @@
-"""TaskFlow - A lightweight task management API."""
+"""TaskFlow - A powerful task management API."""
 
 from flask import Flask, jsonify, request
 
