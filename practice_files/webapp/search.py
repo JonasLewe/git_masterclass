@@ -47,3 +47,4 @@ def sort_tasks(tasks, sort_by="id", reverse=False):
         return sorted(tasks, key=lambda t: priority_order.get(t["priority"], 99), reverse=reverse)
 
     return sorted(tasks, key=lambda t: t.get(sort_by, ""), reverse=reverse)
+# TODO: refactor this
