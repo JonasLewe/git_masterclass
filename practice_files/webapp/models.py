@@ -17,6 +17,8 @@ class Task:
         self.tags = []
         self.created_at = datetime.utcnow()
         self.updated_at = datetime.utcnow()
+        # CONFLICT VERSION A: using percentage
+        self.progress = 0  # 0-100 percentage
 
     def to_dict(self):
         """Convert task to dictionary representation."""
@@ -27,13 +29,24 @@ class Task:
             "priority": self.priority,
             "completed": self.completed,
             "tags": self.tags,
+            "progress": self.progress,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
 
+    def set_progress(self, value):
+        """Set task progress (0-100)."""
+        if not 0 <= value <= 100:
+            raise ValueError("Progress must be between 0 and 100")
+        self.progress = value
+        if value == 100:
+            self.completed = True
+        self.updated_at = datetime.utcnow()
+
     def mark_complete(self):
         """Mark the task as completed."""
         self.completed = True
+        self.progress = 100
         self.updated_at = datetime.utcnow()
 
     def add_tag(self, tag):
