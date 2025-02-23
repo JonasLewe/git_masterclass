@@ -17,6 +17,8 @@ class Task:
         self.tags = []
         self.created_at = datetime.utcnow()
         self.updated_at = datetime.utcnow()
+        # CONFLICT VERSION B: using status enum
+        self.status = "todo"  # todo, doing, review, done
 
     def to_dict(self):
         """Convert task to dictionary representation."""
@@ -27,13 +29,25 @@ class Task:
             "priority": self.priority,
             "completed": self.completed,
             "tags": self.tags,
+            "status": self.status,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
 
+    def transition_to(self, new_status):
+        """Transition task to a new status."""
+        valid = ("todo", "doing", "review", "done")
+        if new_status not in valid:
+            raise ValueError(f"Invalid status. Must be one of: {', '.join(valid)}")
+        self.status = new_status
+        if new_status == "done":
+            self.completed = True
+        self.updated_at = datetime.utcnow()
+
     def mark_complete(self):
         """Mark the task as completed."""
         self.completed = True
+        self.status = "done"
         self.updated_at = datetime.utcnow()
 
     def add_tag(self, tag):
