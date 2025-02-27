@@ -140,3 +140,4 @@ def create_app(config_name="development"):
 if __name__ == "__main__":
     app = create_app()
     app.run(debug=True)
+print("DEBUG: this should not be in production")
