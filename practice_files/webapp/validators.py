@@ -51,3 +51,12 @@ def sanitize_string(text):
     # Remove control characters
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
     return text.strip()
+
+
+def validate_page_params(page, per_page):
+    """Validate pagination parameters."""
+    if page < 1:
+        raise ValueError("Page must be >= 1")
+    if per_page < 1 or per_page > 100:
+        raise ValueError("per_page must be between 1 and 100")
+    return page, per_page
