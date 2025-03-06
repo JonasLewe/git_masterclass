@@ -28,3 +28,10 @@ def calculate_average(numbers):
     if not numbers:
         return 0
     return sum(numbers) / len(numbers)
+
+
+def percentage(value, total):
+    """Calculate what percentage value is of total."""
+    if total == 0:
+        return 0
+    return (value / total) * 100
