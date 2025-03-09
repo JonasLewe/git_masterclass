@@ -2,3 +2,4 @@
 APP_NAME = "TaskFlow"
 VERSION = "1.0.0"
 MAX_RETRIES = 3
+TIMEOUT = 30
