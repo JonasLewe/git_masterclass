@@ -35,3 +35,7 @@ def percentage(value, total):
     if total == 0:
         return 0
     return (value / total) * 100
+
+def power(base, exponent):
+    """Calculate base raised to exponent."""
+    return base ** exponent
