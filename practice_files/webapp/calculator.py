@@ -39,3 +39,7 @@ def percentage(value, total):
 def power(base, exponent):
     """Calculate base raised to exponent."""
     return base ** exponent
+
+def absolute(n):
+    """Return absolute value."""
+    return abs(n)
