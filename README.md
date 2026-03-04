@@ -1,69 +1,164 @@
-# TaskFlow
+# Git Masterclass
 
-A lightweight task management API built with Flask.
+A hands-on Git training course built directly into a Git repository.
+Learn Git by doing — with real branches, real commits, and real conflicts to resolve.
 
-## Features
+## What Makes This Different
 
-- Create, read, update, and delete tasks
-- Filter tasks by status and priority
-- Search tasks by title and description
-- Sort and paginate results
-- Bulk operations
-- Export to JSON/CSV
+Unlike tutorials that just show you commands, **this repo IS the training ground**.
+Every exercise uses the actual Git history of this project. You'll merge real branches,
+resolve real conflicts, bisect real bugs, and rebase real commits.
 
-## Quick Start
+The practice project is **TaskFlow** — a Flask-based task management API that was built
+commit-by-commit across the history of this repo.
+
+## Prerequisites
+
+- Git installed (2.23+ recommended for `git switch`/`git restore`)
+- A terminal you're comfortable with
+- A text editor (the lessons include tips for Neovim/lazygit users)
+- Basic command-line familiarity
+
+## How to Use This Course
+
+1. **Read the lesson files** in `lessons/` — they're numbered in order
+2. **Do the TRY IT NOW sections** — run the commands right here in this repo
+3. **Tackle the CHALLENGES** — checkout exercise branches and solve problems
+4. **Check hints** in `solutions/hints.md` only after trying on your own
+5. **Reset exercises** with `bash scripts/reset.sh` if you need a fresh start
+
+## Learning Path
+
+### Module 1: Understanding Git (start here)
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 01 | [How Git Thinks](lessons/01-how-git-thinks.txt) | Git internals, .git/ directory, content-addressable storage |
+| 02 | [The Three Areas](lessons/02-the-three-areas.txt) | Working directory, staging area, repository |
+| 03 | [Commits, Refs, and HEAD](lessons/03-commits-refs-head.txt) | Commit anatomy, branches as pointers, detached HEAD |
+
+### Module 2: Daily Workflow
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 04 | [Add & Commit Mastery](lessons/04-add-commit-mastery.txt) | Patch staging, commit messages, interactive add |
+| 05 | [.gitignore and Tracking](lessons/05-gitignore-and-tracking.txt) | Ignore patterns, untracking files, .gitkeep |
+| 06 | [Diff in Depth](lessons/06-diff-in-depth.txt) | All forms of git diff, reading patches |
+
+### Module 3: Branching & Merging
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 07 | [Branching Fundamentals](lessons/07-branching-fundamentals.txt) | Branch operations, switching, visualization |
+| 08 | [Merging Strategies](lessons/08-merging-strategies.txt) | Fast-forward, 3-way merge, --no-ff |
+| 09 | [Merge Conflicts](lessons/09-merge-conflicts.txt) | Conflict resolution, mergetool, abort |
+
+### Module 4: Reading History
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 10 | [Git Log Power User](lessons/10-log-power-user.txt) | Filtering, formatting, searching history |
+| 11 | [Blame & Bisect](lessons/11-blame-and-bisect.txt) | Finding who changed what, binary search for bugs |
+| 12 | [Stash & Worktrees](lessons/12-stash-and-worktrees.txt) | Saving work temporarily, multiple working directories |
+
+### Module 5: Rewriting History
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 13 | [Amend, Revert, and Reset](lessons/13-amend-revert-reset.txt) | Undoing commits safely and dangerously |
+| 14 | [Interactive Rebase](lessons/14-interactive-rebase.txt) | Squash, reword, reorder, drop commits |
+| 15 | [Cherry-Pick & Reflog](lessons/15-cherry-pick-reflog.txt) | Selective commits, recovery, the safety net |
+
+### Module 6: Collaboration & Advanced
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 16 | [Remotes, Fetch, Push](lessons/16-remotes-fetch-push.txt) | Remote operations, tracking branches |
+| 17 | [Collaboration Workflows](lessons/17-collaboration-workflows.txt) | GitHub Flow, Gitflow, trunk-based, PRs |
+| 18 | [Tooling & Integration](lessons/18-tooling-and-integration.txt) | lazygit, fugitive, delta, hooks, signing |
+
+## Repository Structure
+
+```
+git_masterclass/
+├── README.md               ← You are here
+├── lessons/                 ← 18 lesson files (read in order)
+├── practice_files/
+│   ├── webapp/              ← Flask app (the project you "built")
+│   │   ├── app.py
+│   │   ├── models.py
+│   │   ├── utils.py
+│   │   ├── config.py
+│   │   └── tests/
+│   └── infrastructure/      ← DevOps config files
+│       ├── Dockerfile
+│       ├── docker-compose.yml
+│       ├── deploy.yaml
+│       └── .github/workflows/ci.yml
+├── solutions/hints.md       ← Exercise solutions (try first!)
+├── cheatsheet.md            ← Quick-reference command card
+└── scripts/reset.sh         ← Reset exercises to starting state
+```
+
+## Branches in This Repo
+
+These branches were created for the exercises:
+
+| Branch | Purpose | Used In |
+|--------|---------|---------|
+| `main` | Clean main branch with all files | — |
+| `feature/user-auth` | Fast-forward merge exercise | Lesson 08 |
+| `feature/api-endpoints` | Three-way merge exercise | Lesson 08 |
+| `feature/database` | Conflict-causing branch | Lesson 09 |
+| `bugfix/login-fix` | Cherry-pick exercise | Lesson 15 |
+| `experiment/refactor` | Messy commits to squash | Lesson 14 |
+| `release/v1.0` | Release/tag exercise | Lesson 07 |
+| `exercise/conflict-resolution` | Pre-staged merge conflict | Lesson 09 |
+| `exercise/interactive-rebase` | 7 messy commits to clean up | Lesson 14 |
+| `exercise/bisect-hunt` | Bug to find with bisect | Lesson 11 |
+| `exercise/stash-practice` | Stash workflow exercise | Lesson 12 |
+| `exercise/reset-practice` | soft/mixed/hard reset | Lesson 13 |
+| `exercise/detached-head` | Detached HEAD recovery | Lesson 15 |
+
+## Tags
+
+| Tag | Description |
+|-----|-------------|
+| `v0.1.0` | First API version |
+| `v0.2.0` | Search, pagination, bulk ops |
+| `v1.0.0` | Stable release |
+| `exercise/*-start` | Starting points for exercises |
+| `lesson-*-checkpoint` | Progress markers |
+
+## Resetting Exercises
+
+If you've modified an exercise branch and want to start over:
 
 ```bash
-pip install -r practice_files/webapp/requirements.txt
-cd practice_files
-flask --app webapp.app run
+# Reset a specific exercise:
+bash scripts/reset.sh stash
+bash scripts/reset.sh bisect
+bash scripts/reset.sh rebase
+
+# Reset all exercises:
+bash scripts/reset.sh
 ```
 
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | /health | Health check |
-| GET | /api/tasks | List tasks (with filtering, search, pagination) |
-| POST | /api/tasks | Create a new task |
-| GET | /api/tasks/:id | Get a specific task |
-| PUT | /api/tasks/:id | Update a task |
-| DELETE | /api/tasks/:id | Delete a task |
-
-## Running Tests
-
+**Manual reset** (the learning way):
 ```bash
-cd practice_files
-python -m pytest webapp/tests/ -v
+git checkout main
+git branch -D exercise/stash-practice
+git checkout -b exercise/stash-practice exercise/stash-practice-start
 ```
 
-## Docker
+## Quick Reference
 
-```bash
-cd practice_files/infrastructure
-docker-compose up
-```
+See [cheatsheet.md](cheatsheet.md) for a complete command reference card.
 
-## Project Structure
+## Acknowledgments
 
-```
-practice_files/
-├── webapp/
-│   ├── app.py           # Flask application factory
-│   ├── config.py        # Configuration classes
-│   ├── models.py        # Data models
-│   ├── utils.py         # Helper functions
-│   ├── search.py        # Search & sort
-│   ├── errors.py        # Error handlers
-│   ├── validators.py    # Input validation
-│   ├── middleware.py     # Rate limiting
-│   ├── bulk.py          # Bulk operations
-│   ├── export.py        # Data export
-│   ├── stats.py         # Statistics
-│   └── tests/           # Test suite
-└── infrastructure/
-    ├── Dockerfile
-    ├── docker-compose.yml
-    ├── deploy.yaml      # Kubernetes manifests
-    └── .github/workflows/ci.yml
-```
+Inspired by the hands-on learning philosophy of practical training repos —
+learn by doing, not just reading.
+
+Built with the excellent [Pro Git](https://git-scm.com/book/en/v2) book
+by Scott Chacon and Ben Straub as a reference.

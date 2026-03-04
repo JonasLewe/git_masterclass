@@ -1,0 +1,395 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 16: Remotes, Fetch, Pull, Push
+==============================================================================
+
+  Until now, every command you have learned operates entirely within your
+  local repository. Git was designed as a *distributed* version control
+  system, and the real force multiplier comes when you connect your
+  repository to one or more remotes -- other copies of the same project
+  living on different machines or hosting platforms.
+
+  This lesson covers the full lifecycle of remote interaction. Because
+  this training repo is local-only (no remote configured), much of this
+  lesson is conceptual, but every section includes hands-on exercises
+  that let you inspect configuration and simulate remote setups.
+
+  Prerequisites: Lessons 1-15 (especially branching, merging, rebasing).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: What Is a Remote?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A "remote" is a named reference to another Git repository. When you
+  clone a project, Git creates a remote called "origin" pointing back
+  to the URL you cloned from.
+
+  Internally, a remote is a few lines in .git/config:
+
+    [remote "origin"]
+        url = git@github.com:user/project.git
+        fetch = +refs/heads/*:refs/remotes/origin/*
+
+  You can have as many remotes as you want:
+
+    origin      Your fork or primary remote
+    upstream    The original project you forked from
+    staging     A deployment remote
+
+  Commands:
+    git remote              List remote names
+    git remote -v           List remotes with their fetch/push URLs
+    git remote add <name> <url>   Register a new remote
+    git remote remove <name>      Remove a remote and its tracking branches
+    git remote show <name>        Detailed info about a remote
+
+  TRY IT NOW:
+  > 1. Run: git remote -v
+  >    No output -- this repo has no remotes configured.
+  > 2. Run: git remote add practice /tmp/fake-remote
+  >    Now run: git remote -v -- you will see "practice" listed.
+  > 3. Inspect .git/config -- notice the new [remote "practice"] section.
+  > 4. Clean up: git remote remove practice
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Remote-Tracking Branches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When you fetch from a remote, Git does NOT modify your local branches.
+  Instead, it updates "remote-tracking branches" -- read-only references
+  stored under refs/remotes/<remote-name>/.
+
+  After fetching from origin:
+    origin/main          tracks the remote's main branch
+    origin/feature-x     tracks the remote's feature-x branch
+
+  These are bookmarks recording "where was this branch the last time
+  I talked to the remote?"
+
+  Commands:
+    git branch -r           List remote-tracking branches
+    git branch -a           List all branches (local + remote-tracking)
+    git branch -vv          Show local branches with tracking info
+
+  The -vv output looks like:
+    main        a1b2c3d [origin/main] Latest commit message
+    feature-x   d4e5f6a [origin/feature-x: ahead 2] My local work
+    experiment   7g8h9i0  No tracking -- purely local
+
+  "ahead 2" = you have 2 local commits not yet pushed.
+  "behind 3" = the remote has 3 commits you have not pulled.
+
+  TRY IT NOW:
+  > 1. Run: git branch -vv
+  >    No branch shows tracking info -- all are purely local.
+  > 2. Run: git branch -r
+  >    Empty output confirms no remote-tracking branches exist.
+  > 3. Run: git branch -a
+  >    Only local branches -- no "remotes/" entries.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: git fetch -- Downloading Without Merging
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git fetch downloads new commits, branches, and tags from a remote but
+  does NOT change your working directory, staging area, or local branches.
+  Think of it as "check my mailbox but don't open the letters yet."
+
+  Commands:
+    git fetch                   Fetch from the default remote (origin)
+    git fetch <remote>          Fetch from a specific remote
+    git fetch --all             Fetch from all configured remotes
+    git fetch --prune           Remove stale remote-tracking branches
+    git fetch --tags            Also fetch tags not reachable from branches
+
+  After fetching, inspect what changed:
+    git log main..origin/main           New commits on remote
+    git diff main...origin/main         What changed on remote
+
+  Fetch is always safe. You cannot lose work by fetching.
+
+  TRY IT NOW:
+  > 1. Run: git fetch
+  >    Error or no output -- no remote configured. Expected.
+  > 2. Scenario: you are on "main" at commit C. A teammate pushed D-E.
+  >    After git fetch: your main is still at C, but origin/main points
+  >    to E. You inspect D and E before deciding how to integrate.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: git pull -- Fetch + Integrate in One Step
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git pull combines two operations:
+    1. git fetch (download new data)
+    2. git merge OR git rebase (integrate the fetched changes)
+
+  Commands:
+    git pull                        Fetch + merge from tracking remote
+    git pull --rebase               Fetch + rebase instead of merge
+    git pull --ff-only              Only pull if fast-forward is possible
+
+  The Merge vs Rebase Decision:
+
+    git pull (merge):
+      - Creates a merge commit on divergence
+      - Preserves exact branch topology
+
+    git pull --rebase:
+      - Replays your local commits on top of fetched commits
+      - Produces linear history
+      - Preferred by many teams for cleaner log
+
+  Set rebase as the default:
+    git config pull.rebase true              (per-repo)
+    git config --global pull.rebase true     (global)
+
+  Or refuse to pull unless fast-forward:
+    git config pull.ff only
+
+  TRY IT NOW:
+  > 1. Check your pull strategy:
+  >      git config pull.rebase
+  >      git config pull.ff
+  > 2. Mental simulation with diverged branches:
+  >    origin/main: A-B-C-D   |   local main: A-B-C-E
+  >    pull (merge):   A-B-C-E-D-M   (M = merge commit)
+  >    pull --rebase:  A-B-C-D-E'    (E rebased on top of D)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: git push -- Sharing Your Commits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git push uploads your local commits to a remote. It is the inverse
+  of fetch: fetch downloads, push uploads.
+
+  Commands:
+    git push                             Push to tracking remote
+    git push <remote> <branch>           Push a specific branch
+    git push -u <remote> <branch>        Push AND set up tracking
+    git push --tags                      Push all tags
+    git push <remote> --delete <branch>  Delete a remote branch
+
+  The -u (--set-upstream) flag tells Git which remote branch your local
+  branch should track. After "git push -u origin feature-login", plain
+  "git push" and "git pull" on that branch just work.
+
+  Push Rejection: Git rejects a push if the remote has commits you lack.
+  This protects against overwriting someone else's work. Solution:
+
+    git pull --rebase && git push
+
+  TRY IT NOW:
+  > 1. Run: git push
+  >    Error: no remote configured. Expected.
+  > 2. Run: git config --get-regexp branch
+  >    Shows branch-level config. With tracking, you would see:
+  >      branch.main.remote origin
+  >      branch.main.merge refs/heads/main
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Force Push and --force-with-lease
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Sometimes you must overwrite the remote branch -- after an interactive
+  rebase or amend on a feature branch.
+
+  Commands:
+    git push --force                  Overwrites unconditionally. DANGEROUS.
+    git push --force-with-lease       Overwrites ONLY if remote has not
+                                      moved since your last fetch. SAFE(r).
+
+  Why --force is dangerous:
+    1. You rebase your feature branch
+    2. A colleague pushes a commit to the same branch
+    3. You run git push --force
+    4. Your colleague's commit is GONE from the remote
+
+  --force-with-lease checks that the remote ref has not moved since
+  your last fetch. If someone pushed in the meantime, it rejects.
+
+  RULE: Never --force on shared branches. Use --force-with-lease on
+  feature branches only.
+
+  Alias: git config --global alias.pushf "push --force-with-lease"
+
+  TRY IT NOW:
+  > 1. Scenario: you rebased a feature branch, git push is rejected.
+  >    Solution: git push --force-with-lease origin feature-branch
+  > 2. Check your alias: git config --global alias.pushf
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: The Fork Workflow (Upstream vs Origin)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  On GitHub, a common pattern involves forks:
+
+    upstream    The "source of truth" (e.g., torvalds/linux)
+    origin      Your personal fork (e.g., yourname/linux)
+
+  Setup:
+    git clone git@github.com:yourname/linux.git
+    git remote add upstream git@github.com:torvalds/linux.git
+
+  Daily sync:
+    git fetch upstream
+    git rebase upstream/main
+    git push origin main
+
+  Feature workflow:
+    git checkout -b my-feature
+    # ... work, commit ...
+    git push -u origin my-feature
+    # Open PR: origin/my-feature -> upstream/main
+
+  After PR is merged:
+    git checkout main && git fetch upstream
+    git rebase upstream/main && git push origin main
+    git branch -d my-feature
+
+  TRY IT NOW:
+  > 1. Run: git remote add upstream /tmp/fake-upstream
+  >    Run: git remote add origin /tmp/fake-origin
+  >    Run: git remote -v
+  >    Two remotes -- this is the fork workflow structure.
+  > 2. Inspect .git/config to see both [remote] sections.
+  > 3. Clean up: git remote remove upstream && git remote remove origin
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Refspecs and Advanced Remote Configuration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A refspec defines the mapping between remote refs and local refs.
+  The default refspec created by git clone:
+
+    +refs/heads/*:refs/remotes/origin/*
+
+  Breaking it down:
+    +                     Allow non-fast-forward updates
+    refs/heads/*          Source: all branches on the remote
+    refs/remotes/origin/* Destination: stored under origin/ locally
+
+  Useful custom refspecs:
+
+  Fetch only a single branch:
+    git config remote.origin.fetch +refs/heads/main:refs/remotes/origin/main
+
+  Fetch GitHub pull requests:
+    git config --add remote.origin.fetch +refs/pull/*/head:refs/remotes/origin/pr/*
+    # Then: git fetch origin && git checkout origin/pr/42
+
+  Push to a differently-named remote branch:
+    git push origin main:production
+
+  TRY IT NOW:
+  > 1. Examine .git/config for fetch refspec lines (none in our repo).
+  > 2. Consider: git push origin HEAD:refs/for/main
+  >    This is the Gerrit code review pattern.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  9. TUTORIAL: Practical Patterns and Troubleshooting
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Common Patterns:
+
+    Morning sync (rebase):   git fetch --all --prune && git rebase origin/main
+    Morning sync (safe):     git pull --ff-only
+    First push of a branch:  git push -u origin $(git branch --show-current)
+    Delete remote branch:    git push origin --delete feature-old
+    See what you would push: git log origin/main..HEAD
+    See what you would pull: git log HEAD..origin/main  (after fetch)
+
+  Troubleshooting:
+
+    "rejected: non-fast-forward"
+      Your branch is behind. Fetch and integrate first.
+
+    "fatal: no upstream configured for branch"
+      Run: git push -u origin <branch-name>
+
+    "Permission denied (publickey)"
+      SSH key not configured. Test: ssh -T git@github.com
+
+    "refusing to merge unrelated histories"
+      No common ancestor. If intentional: git pull --allow-unrelated-histories
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  10. TUTORIAL: Creating a Local "Remote" for Practice
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Simulate a remote workflow entirely on your machine using bare repos:
+
+    mkdir /tmp/my-remote.git
+    git init --bare /tmp/my-remote.git
+    git remote add origin /tmp/my-remote.git
+    git push -u origin main
+
+  Now /tmp/my-remote.git acts as your "server." Clone it into a second
+  directory to simulate a colleague:
+
+    git clone /tmp/my-remote.git /tmp/colleague-repo
+    cd /tmp/colleague-repo
+    # Make changes, commit, push
+    # Back in your repo: git fetch && git log origin/main
+
+  TRY IT NOW:
+  > 1. Create a bare repo:
+  >      mkdir /tmp/masterclass-remote.git
+  >      git init --bare /tmp/masterclass-remote.git
+  > 2. Add it as a remote and push:
+  >      git remote add origin /tmp/masterclass-remote.git
+  >      git push -u origin main
+  > 3. Verify: git remote -v && git branch -vv
+  >    main should now show [origin/main] tracking info.
+  > 4. Clone into a second directory:
+  >      git clone /tmp/masterclass-remote.git /tmp/masterclass-colleague
+  > 5. Make a commit in the colleague repo and push it.
+  >    Then here: git fetch && git log origin/main
+  > 6. Clean up:
+  >      git remote remove origin
+  >      rm -rf /tmp/masterclass-remote.git /tmp/masterclass-colleague
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. A remote is just a named URL in .git/config. You can have many:
+     origin, upstream, staging, backup, etc.
+
+  2. git fetch downloads changes but NEVER modifies local branches.
+     Always safe. Fetch often.
+
+  3. git pull = fetch + merge (by default). Use --rebase for linear
+     history. Use --ff-only to stay conservative.
+
+  4. git push uploads commits. Use -u on first push for tracking.
+
+  5. NEVER git push --force on shared branches. Use --force-with-lease
+     on feature branches when you must rewrite history.
+
+  6. Fork workflow: origin (your fork) + upstream (source project).
+     Fetch from upstream, push to origin.
+
+  7. Remote-tracking branches (origin/main) are read-only bookmarks.
+     Use "git branch -vv" to see tracking status.
+
+  8. Refspecs control remote-to-local ref mapping. Custom refspecs
+     enable patterns like fetching GitHub PRs locally.
+
+  9. Practice everything locally using bare repos as simulated remotes.
+
+  10. The safest daily workflow: fetch often, inspect before integrating,
+      push when ready.
+
+==============================================================================
+  End of Lesson 16 -- Next: Lesson 17: Collaboration Workflows
+==============================================================================

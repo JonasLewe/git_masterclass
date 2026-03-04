@@ -1,0 +1,486 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 14: Interactive Rebase — The Power Tool
+==============================================================================
+
+  If you could go back in time and rewrite your commits — reorder them,
+  combine them, rename them, or delete them entirely — would you?
+
+  That is exactly what interactive rebase does. It is the single most
+  powerful history-editing tool in Git, and mastering it is what separates
+  a tidy, readable commit history from a chaotic mess of "WIP", "fix typo",
+  and "asdfasdf" commits.
+
+  This lesson covers:
+
+    1. Rebase (linear) vs. Merge — the philosophical divide
+    2. Interactive rebase commands: pick, reword, edit, squash, fixup, drop
+    3. Reordering and splitting commits
+    4. The golden rule: never rebase shared/public history
+
+  By the end, you will be able to take a messy branch and sculpt it into
+  a clean, logical sequence of commits before merging.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Rebase (Linear) vs. Merge
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Before diving into interactive rebase, let's understand regular rebase.
+
+  MERGE creates a merge commit that ties two branches together:
+
+       A --- B --- C  [main]
+              \
+               D --- E  [feature]
+
+       git checkout feature && git merge main
+
+       A --- B --- C  [main]
+              \       \
+               D --- E --- M  [feature]   (M = merge commit)
+
+  REBASE replays your commits on top of the target branch, creating a
+  LINEAR history with no merge commit:
+
+       A --- B --- C  [main]
+              \
+               D --- E  [feature]
+
+       git checkout feature && git rebase main
+
+       A --- B --- C  [main]
+                     \
+                      D' --- E'  [feature]   (D' and E' are NEW commits)
+
+  Key differences:
+    +------------------+-----------------------------+-----------------------+
+    | Aspect           | Merge                       | Rebase                |
+    +------------------+-----------------------------+-----------------------+
+    | History shape    | Non-linear (diamond pattern) | Linear (straight line)|
+    | Merge commits    | Yes                          | No                   |
+    | Original commits | Preserved                    | Replaced (rewritten) |
+    | Safe for shared  | Yes                          | NO — rewrites history|
+    | Conflict timing  | Once, at merge               | Once per replayed    |
+    |                  |                               | commit               |
+    +------------------+-----------------------------+-----------------------+
+
+  Regular rebase is useful, but interactive rebase is where the real
+  power lies.
+
+  Commands:
+    git rebase <branch>         Rebase current branch onto <branch>
+    git rebase --onto A B C     Advanced: rebase C onto A, skipping B
+    git rebase --abort          Cancel a rebase in progress
+    git rebase --continue       Continue after resolving conflicts
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Interactive Rebase — The Commands
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Interactive rebase lets you rewrite a series of commits. You launch it
+  with:
+
+    git rebase -i <base>
+
+  Where <base> is how far back you want to go. Common forms:
+
+    git rebase -i HEAD~5           Last 5 commits
+    git rebase -i main             All commits since diverging from main
+    git rebase -i abc1234          All commits after commit abc1234
+
+  When you run this, Git opens your editor with a "todo list" like:
+
+    pick abc1234 Add user authentication
+    pick def5678 Fix typo in auth module
+    pick 111aaaa Add logging
+    pick 222bbbb Remove debug statements
+    pick 333cccc Update README
+
+  Each line is: <command> <hash> <commit message>
+
+  You edit this list to tell Git what to do with each commit. Here are
+  the available commands:
+
+  ............................................................................
+  PICK (p) — Keep the commit as-is
+  ............................................................................
+
+    pick abc1234 Add user authentication
+
+    This is the default. The commit is applied unchanged.
+
+  ............................................................................
+  REWORD (r) — Keep the commit, but change its message
+  ............................................................................
+
+    reword abc1234 Add user authentication
+
+    Git will pause and open your editor so you can write a new message.
+    The actual code changes remain identical.
+
+  ............................................................................
+  EDIT (e) — Pause at this commit to make changes
+  ............................................................................
+
+    edit abc1234 Add user authentication
+
+    Git will stop after applying this commit so you can:
+      - Amend it (add/remove files, change code)
+      - Split it into multiple commits
+    When done, run: git rebase --continue
+
+  ............................................................................
+  SQUASH (s) — Meld this commit INTO the one above it
+  ............................................................................
+
+    pick abc1234 Add user authentication
+    squash def5678 Fix typo in auth module
+
+    The two commits become ONE. Git opens your editor with both commit
+    messages so you can write a combined message.
+
+  ............................................................................
+  FIXUP (f) — Like squash, but discard this commit's message
+  ............................................................................
+
+    pick abc1234 Add user authentication
+    fixup def5678 Fix typo in auth module
+
+    Same as squash, but the fixup commit's message is thrown away.
+    The result uses only the first commit's message. This is perfect
+    for small corrections.
+
+  ............................................................................
+  DROP (d) — Delete this commit entirely
+  ............................................................................
+
+    drop 111aaaa Add debug logging
+
+    The commit and all its changes are removed from history.
+    You can also just delete the line entirely — same effect.
+
+  VISUAL SUMMARY:
+
+    BEFORE (5 messy commits):
+
+      A --- B --- C --- D --- E  [feature]
+      |     |     |     |     |
+      auth  typo  log   debug readme
+
+    REBASE TODO:
+
+      pick   A  Add user authentication
+      fixup  B  Fix typo in auth module        <- fold into A
+      drop   C  Add debug logging              <- delete entirely
+      pick   D  Remove debug statements
+      reword E  Update README                  <- fix the message
+
+    AFTER (3 clean commits):
+
+      A' --- D' --- E'  [feature]
+      |      |      |
+      auth   debug  docs (with better message)
+      +typo
+      fix
+
+  TRY IT NOW:
+  > 1. Create a messy branch with several commits:
+  >      git checkout -b rebase-practice
+  >      echo "feature" > feature.py && git add . && git commit -m "Add feature"
+  >      echo "feature v2" > feature.py && git add . && git commit -m "fix tpyo"
+  >      echo "debug" > debug.log && git add . && git commit -m "debug stuff"
+  >      echo "feature v3" > feature.py && git add . && git commit -m "Polish feature"
+  > 2. Launch interactive rebase:
+  >      git rebase -i HEAD~4
+  > 3. In the editor, change the todo list to:
+  >      pick <hash> Add feature
+  >      fixup <hash> fix tpyo
+  >      drop <hash> debug stuff
+  >      pick <hash> Polish feature
+  > 4. Save and close. Check git log --oneline — clean history!
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Reordering Commits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  In the interactive rebase todo list, you can simply rearrange lines to
+  change the order commits are applied.
+
+    BEFORE:                         AFTER reordering:
+
+    pick aaa Add tests              pick bbb Add feature
+    pick bbb Add feature            pick aaa Add tests
+    pick ccc Update docs            pick ccc Update docs
+
+  Commits will be replayed in the new order. If there are conflicts
+  because a later commit depends on an earlier one, Git will pause and
+  let you resolve them.
+
+  CAUTION: Reordering can cause conflicts if commits touch the same
+  files. Git replays commits sequentially, and if the context has
+  changed, conflicts arise.
+
+  TRY IT NOW:
+  > 1. Inspect the order of your commits:
+  >      git log --oneline -5
+  > 2. Run: git rebase -i HEAD~3
+  > 3. Rearrange two lines in the editor
+  > 4. Save and close. If conflicts occur, resolve them:
+  >      (edit the conflicting file)
+  >      git add <file>
+  >      git rebase --continue
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Splitting a Commit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Sometimes a single commit does too many things. You can split it into
+  multiple commits using the "edit" command.
+
+  Step by step:
+
+    1. git rebase -i HEAD~N
+    2. Change "pick" to "edit" on the commit you want to split
+    3. Save and close the editor
+    4. Git stops at that commit. Now undo it but keep changes staged:
+         git reset HEAD~1
+    5. Selectively stage and commit:
+         git add file1.py
+         git commit -m "Part 1: Add file1"
+         git add file2.py
+         git commit -m "Part 2: Add file2"
+    6. Continue the rebase:
+         git rebase --continue
+
+  Diagram:
+
+    BEFORE:
+      A --- B --- C  [feature]
+            |
+      (B changes file1.py AND file2.py — should be separate)
+
+    AFTER:
+      A --- B1 --- B2 --- C'  [feature]
+            |       |
+      file1.py   file2.py
+
+  TRY IT NOW:
+  > 1. Create a commit that changes two files:
+  >      echo "module A" > a.py && echo "module B" > b.py
+  >      git add . && git commit -m "Add modules A and B"
+  > 2. Split it:
+  >      git rebase -i HEAD~1
+  >      Change "pick" to "edit", save and close
+  >      git reset HEAD~1
+  >      git add a.py && git commit -m "Add module A"
+  >      git add b.py && git commit -m "Add module B"
+  >      git rebase --continue
+  > 3. Check: git log --oneline — two separate commits!
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: The Golden Rule — Never Rebase Shared History
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Interactive rebase rewrites commit hashes. Every rebased commit gets a
+  NEW hash, even if the content is identical.
+
+  This is fine for LOCAL commits no one else has seen. But if you rebase
+  commits that have already been PUSHED and other people have PULLED:
+
+    YOUR REPO (after rebase):
+      A --- B' --- C'  [feature]
+
+    COWORKER'S REPO (still has originals):
+      A --- B --- C  [feature]
+
+  When your coworker tries to pull, Git sees completely different commits
+  and creates a horrifying mess of duplicates and conflicts.
+
+  THE GOLDEN RULE:
+
+    +-----------------------------------------------------------------+
+    |                                                                   |
+    |   NEVER rebase commits that exist outside your local repository  |
+    |                                                                   |
+    |   If it's been pushed and someone else might have it,            |
+    |   DO NOT REBASE IT.                                              |
+    |                                                                   |
+    +-----------------------------------------------------------------+
+
+  Safe to rebase:
+    - Commits on your local feature branch that you haven't pushed yet
+    - Commits on your own fork that no one else uses
+    - Commits on a branch where you are the ONLY contributor AND
+      you coordinate with the team about force-pushes
+
+  Never rebase:
+    - main / master / develop
+    - Any branch that other people have checked out
+    - Anything after a pull request has been opened (unless your team
+      has an explicit convention for this)
+
+  If you make a mistake and rebase shared history:
+    - Communicate with your team IMMEDIATELY
+    - Everyone needs to reset their local branches to match the rewrite
+    - The longer you wait, the worse it gets
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Autosquash — The Workflow Shortcut
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  If you know you are making a fixup commit, you can name it so that
+  interactive rebase automatically places it correctly:
+
+    git commit --fixup=<commit-hash>
+
+  This creates a commit with the message: "fixup! <original message>"
+
+  Then, when you run:
+
+    git rebase -i --autosquash HEAD~N
+
+  Git automatically reorders the todo list to place the fixup commit
+  right after the one it fixes and marks it as "fixup".
+
+  This is incredibly useful in code review workflows:
+
+    1. Reviewer asks for a change to an earlier commit
+    2. You make the fix and commit with --fixup=<that-commit>
+    3. When ready, run rebase -i --autosquash
+    4. The fixup is automatically folded in — no manual editing needed
+
+  You can make this the default behavior:
+
+    git config --global rebase.autosquash true
+
+  Commands:
+    git commit --fixup=<hash>              Create a fixup commit
+    git commit --squash=<hash>             Create a squash commit
+    git rebase -i --autosquash <base>      Auto-arrange fixup/squash commits
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: Clean Up the Mess                           Difficulty: ****
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The exercise/interactive-rebase branch has 7 messy commits that
+  represent a realistic (if exaggerated) feature branch. Your job is
+  to turn it into a clean, professional commit history.
+
+  GOAL:
+    Use interactive rebase to transform 7 messy commits into a clean,
+    logical history. Specifically:
+
+      1. SQUASH the typo fix commit into the versioning module commit
+         (it was just fixing a typo in the same feature)
+      2. REWORD the "asdfasdf config stuff" commit to have a proper,
+         descriptive commit message
+      3. DROP the debug logging commit entirely
+         (debug code should never be committed)
+      4. SQUASH (fixup) the config fixup commit into the config commit
+         (it's a follow-up fix for the same feature)
+      5. Keep the remaining commits (health check, pagination validation)
+
+  SETUP:
+    git checkout exercise/interactive-rebase
+    git log --oneline
+    # You should see 7 commits. Study them. Identify which ones to
+    # squash, reword, drop, and fixup.
+
+  TASKS:
+    1. Launch the rebase:
+         git rebase -i exercise/interactive-rebase-start~1
+       (This targets all 7 commits after the branch start point)
+
+    2. Modify the todo list according to the goals above.
+       Remember: squash/fixup commits must be BELOW the commit they
+       are folding into. You may need to reorder lines.
+
+    3. When the editor opens for squash messages, write clean combined
+       messages.
+
+    4. When the editor opens for the reword, write something like:
+       "Add configuration management module"
+
+    5. After the rebase completes, verify:
+         git log --oneline
+       You should have ~4 clean commits instead of 7 messy ones.
+
+  HINT:
+    Your todo list should look something like this:
+
+      pick   <hash> Add versioning module
+      fixup  <hash> Fix typo in versioning module
+      reword <hash> asdfasdf config stuff
+      drop   <hash> Add debug logging
+      pick   <hash> Add health check endpoint
+      fixup  <hash> Fixup for config module
+      pick   <hash> Add pagination validation
+
+    Wait — there's a problem. The fixup for config is NOT adjacent to
+    the config commit. You need to MOVE it up. Your actual todo list
+    should be:
+
+      pick   <hash> Add versioning module
+      fixup  <hash> Fix typo in versioning module
+      reword <hash> asdfasdf config stuff
+      fixup  <hash> Fixup for config module        <- moved up!
+      drop   <hash> Add debug logging               <- will be deleted
+      pick   <hash> Add health check endpoint
+      pick   <hash> Add pagination validation
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    In lazygit, navigate to the commits panel and press 'e' to enter
+    interactive rebase mode. Use 's' to squash, 'f' for fixup, 'd' to
+    drop, 'r' to reword. Move commits with ctrl+j / ctrl+k.
+
+  NEOVIM:
+    When git rebase -i opens the todo list in Neovim, you get syntax
+    highlighting for the rebase commands. Use dd/p to move lines,
+    ciw to change "pick" to "squash", etc. The vim-fugitive plugin
+    provides no special rebase UI — the editor experience IS the UI.
+
+  RESET:
+    To return to the starting state at any point:
+      git checkout exercise/interactive-rebase
+      git reset --hard exercise/interactive-rebase-start
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. Interactive rebase (git rebase -i) lets you rewrite commit history:
+     pick, reword, edit, squash, fixup, and drop.
+
+  2. Use it to craft a CLEAN commit history before merging a feature
+     branch. Each commit should be a logical, self-contained change.
+
+  3. Squash/fixup fold commits together — squash lets you edit the
+     combined message, fixup discards the folded commit's message.
+
+  4. Drop removes commits entirely. Reword changes only the message.
+     Edit pauses the rebase so you can amend or split a commit.
+
+  5. You can reorder commits by rearranging lines in the todo list,
+     but watch out for conflicts.
+
+  6. THE GOLDEN RULE: Never rebase commits that have been pushed to
+     a shared branch. Rebase is for cleaning up LOCAL history.
+
+  7. Use --fixup and --autosquash for a streamlined workflow when
+     you know a commit is a fix for a previous one.
+
+  8. If a rebase goes wrong, git rebase --abort takes you back to
+     where you started. You can always bail out safely.
+
+==============================================================================
+  END OF LESSON 14
+==============================================================================

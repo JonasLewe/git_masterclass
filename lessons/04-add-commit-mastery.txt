@@ -1,0 +1,432 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 04: Add & Commit Mastery
+==============================================================================
+
+  You already know "git add" and "git commit." But do you REALLY know them?
+
+  Most developers treat staging as a mindless step -- "git add .", commit,
+  push, repeat. That workflow works until you realize your commit includes
+  a debug print statement, an unrelated formatting fix, AND the actual
+  feature change all mashed together.
+
+  This lesson transforms how you think about staging and committing. You
+  will learn to craft surgical commits that tell a clear story, making
+  your project history a genuine asset rather than a cluttered mess.
+
+  PRE-REQUISITES:
+    - Lesson 01-03 completed
+    - Familiarity with basic git add / git commit workflow
+    - A text editor configured (Neovim recommended)
+
+  REPO CONTEXT:
+    The TaskFlow Flask app has 37 commits on main. Throughout this lesson
+    you will work with modified files that contain multiple logical changes,
+    learning to separate them into clean, atomic commits.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Interactive Staging with git add -p
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+  You have been working on app.py for an hour. You fixed a bug on line 12,
+  added a new route on line 45, and reformatted some imports at the top.
+  That is three separate logical changes in one file. A single "git add
+  app.py" lumps them all into one commit.
+
+  THE SOLUTION:
+  git add -p (short for --patch) lets you stage individual "hunks" -- small
+  chunks of changes within a file -- one at a time.
+
+  Commands:
+    git add -p                Stage changes hunk-by-hunk (all files)
+    git add -p <file>         Stage changes hunk-by-hunk (specific file)
+
+  When you run git add -p, Git shows you each hunk and asks:
+
+    Stage this hunk [y,n,q,a,d,s,e,?]?
+
+  Here is what each option means:
+
+    y   Yes, stage this hunk
+    n   No, skip this hunk
+    q   Quit (do not stage this hunk or any remaining hunks)
+    a   Stage this hunk AND all remaining hunks in this file
+    d   Do not stage this hunk or any remaining hunks in this file
+    s   Split this hunk into smaller hunks (only works if there is
+        unchanged code between the changes)
+    e   Manually edit the hunk (advanced -- opens in your editor)
+    ?   Show help
+
+  THE SPLIT OPTION (s):
+  If Git shows you a hunk that contains two separate changes with unchanged
+  lines between them, pressing "s" will break it into smaller pieces so you
+  can stage them independently. This is one of the most powerful features
+  of interactive staging.
+
+  THE EDIT OPTION (e):
+  Sometimes even "s" cannot split a hunk small enough. Press "e" to open
+  the hunk in your editor. You can then:
+    - Remove lines starting with "+" to NOT stage those additions
+    - Change lines starting with "-" to " " (space) to NOT stage deletions
+    - NEVER remove lines starting with "-" (this corrupts the patch)
+    - NEVER modify the content of lines -- only change the operation prefix
+
+  TRY IT NOW:
+  > 1. Make sure you are on the main branch:
+  >      git checkout main
+  > 2. Open practice_files/webapp/app.py and make three changes:
+  >      - Add a comment at the top of the file
+  >      - Modify an existing route's return message
+  >      - Add a blank line at the bottom
+  > 3. Run:  git add -p practice_files/webapp/app.py
+  > 4. Stage ONLY the route modification (y/n for each hunk)
+  > 5. Verify with:  git diff --staged
+  > 6. Reset when done:  git restore --staged .
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Intent to Add with git add -N
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+  You create a brand-new file. You run "git diff" to review your work
+  before committing. Nothing shows up. Why? Because git diff only tracks
+  differences in TRACKED files, and your new file is untracked.
+
+  THE SOLUTION:
+  git add -N (short for --intent-to-add) tells Git: "I plan to add this
+  file, but do not stage its contents yet." This makes the file show up
+  in git diff output without actually staging anything.
+
+  Commands:
+    git add -N <file>         Mark file as intended-to-add
+    git add -N .              Mark all new files as intended-to-add
+
+  WHAT HAPPENS UNDER THE HOOD:
+  git add -N stages an empty version of the file. From Git's perspective
+  the file is now tracked (with zero content), and all its actual content
+  shows as unstaged changes. This means:
+
+    - "git diff" now shows the file's content as additions
+    - "git add -p" can now operate on the new file
+    - "git stash" will include the file
+    - "git status" shows the file as "new file" in both staged and unstaged
+
+  WORKFLOW EXAMPLE:
+  You are building a new feature and create three new files. You want to
+  use git add -p to selectively stage parts of them:
+
+    $ touch new_module.py new_test.py new_config.yaml
+    $ git add -N .
+    $ git add -p    # Now you can interactively stage hunks from new files!
+
+  TRY IT NOW:
+  > 1. Create a new file:
+  >      echo "# New utility module" > practice_files/webapp/utils.py
+  > 2. Run:  git diff
+  >    (Notice: the new file does NOT appear)
+  > 3. Run:  git add -N practice_files/webapp/utils.py
+  > 4. Run:  git diff
+  >    (Now you can see the file's contents as additions)
+  > 5. Run:  git add -p practice_files/webapp/utils.py
+  >    (You can now interactively stage the new file)
+  > 6. Clean up:  git restore --staged . && rm practice_files/webapp/utils.py
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Crafting Good Commit Messages
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A commit message is a letter to your future self (and your teammates).
+  Sloppy messages like "fix stuff" or "updates" are technical debt that
+  compounds over time. When you need to bisect a bug or understand why
+  a change was made, good commit messages are invaluable.
+
+  THE CONVENTIONAL COMMITS STANDARD:
+  Conventional Commits (conventionalcommits.org) provides a structured
+  format adopted by many open-source projects:
+
+    <type>(<scope>): <short description>
+
+    <body>
+
+    <footer>
+
+  TYPES (most common):
+    feat      A new feature
+    fix       A bug fix
+    docs      Documentation changes only
+    style     Formatting, semicolons, etc. (no code change)
+    refactor  Code change that neither fixes a bug nor adds a feature
+    test      Adding or correcting tests
+    chore     Build process, tooling, dependencies
+    perf      Performance improvement
+    ci        CI/CD configuration changes
+
+  SCOPE (optional):
+  A noun describing the section of the codebase:
+    feat(auth): add password reset endpoint
+    fix(api): handle null response from external service
+    docs(readme): update installation instructions
+
+  THE SEVEN RULES OF A GREAT COMMIT MESSAGE:
+    1. Separate subject from body with a blank line
+    2. Limit the subject line to 50 characters
+    3. Capitalize the subject line
+    4. Do not end the subject line with a period
+    5. Use the imperative mood ("Add feature" not "Added feature")
+    6. Wrap the body at 72 characters
+    7. Use the body to explain WHAT and WHY, not HOW
+
+  GOOD vs BAD EXAMPLES:
+
+    BAD:
+      "fixed bug"
+      "WIP"
+      "changes"
+      "Updated the user authentication module to fix the login issue
+       that was reported by QA team last Thursday after the deployment"
+
+    GOOD:
+      fix(auth): prevent session timeout on remember-me login
+
+      The session cookie was set with a 30-minute expiry even when
+      the user selected "Remember Me." This changes the expiry to
+      30 days when that checkbox is active.
+
+      Fixes #247
+
+  TRY IT NOW:
+  > 1. Look at the TaskFlow commit history:
+  >      git log --oneline -15
+  > 2. Evaluate: which messages are clear? Which are vague?
+  > 3. Practice writing a Conventional Commit message:
+  >      echo "# placeholder" >> practice_files/webapp/app.py
+  >      git add practice_files/webapp/app.py
+  >      git commit  (write a proper message in your editor)
+  > 4. Reset:  git reset HEAD~1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Committing with Verbose Diff (git commit -v)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+  You stage your changes, type "git commit", and your editor opens with
+  just a blank message area. You have to try to remember exactly what you
+  changed. Sometimes you get it wrong.
+
+  THE SOLUTION:
+  git commit -v (short for --verbose) includes the full diff of staged
+  changes below the commit message area in your editor. The diff is shown
+  as a comment block and is NOT included in the final commit message.
+
+  Commands:
+    git commit -v             Open editor with staged diff visible
+    git commit -v -v          Show BOTH staged AND unstaged diffs
+
+  WHY THIS MATTERS:
+  With the diff visible while writing your message, you can:
+    - Verify you staged the right changes before committing
+    - Write a more accurate description of what changed
+    - Catch mistakes (debug code, typos) before they are committed
+    - Reference specific line changes in your commit body
+
+  MAKE IT THE DEFAULT:
+  If you find -v useful (and you will), make it permanent:
+
+    git config --global commit.verbose true
+
+  Now every "git commit" will behave like "git commit -v."
+
+  COMBINING WITH OTHER FLAGS:
+    git commit -v -m "msg"    Verbose is ignored (no editor opens)
+    git commit -v --amend     Amend previous commit with diff visible
+    git commit -v -a          Stage all tracked + commit with diff
+
+  TRY IT NOW:
+  > 1. Make a small change to any tracked file
+  > 2. Stage it:  git add <file>
+  > 3. Run:  git commit -v
+  > 4. Observe the diff below the message area in your editor
+  > 5. Write a proper Conventional Commit message
+  > 6. Save and close to commit (or :cq in Neovim to abort)
+  > 7. Reset:  git reset HEAD~1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Atomic Commits and the Staging Workflow
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  An ATOMIC COMMIT contains exactly one logical change. Not two changes,
+  not half a change -- one complete, self-contained unit of work.
+
+  WHY ATOMIC COMMITS MATTER:
+    - git bisect can pinpoint bugs to a single logical change
+    - git revert can undo one feature without affecting others
+    - Code review is easier when each commit has one purpose
+    - git cherry-pick can move individual features between branches
+
+  THE STAGING AREA WORKFLOW:
+  The staging area (also called the "index") is your commit drafting table.
+  Think of it as a workshop where you assemble exactly the right changes
+  before "shipping" them as a commit.
+
+  PRACTICAL WORKFLOW:
+
+    1. Work freely -- edit multiple files, fix bugs, refactor
+    2. Review all changes:  git diff
+    3. Stage first logical change:  git add -p
+    4. Review what is staged:  git diff --staged
+    5. Commit with a clear message:  git commit -v
+    6. Repeat steps 3-5 for the next logical change
+    7. Continue until all changes are committed
+
+  Commands:
+    git add -p                Stage hunks interactively
+    git diff --staged         Review exactly what will be committed
+    git diff                  Review what is NOT yet staged
+    git reset HEAD <file>     Unstage a file (keep changes in working dir)
+    git restore --staged .    Unstage everything (Git 2.23+)
+
+  TRY IT NOW:
+  > 1. Open practice_files/webapp/app.py
+  > 2. Make two unrelated changes in different parts of the file
+  > 3. Use git add -p to stage ONLY the first change
+  > 4. Run git diff --staged to verify
+  > 5. Commit with a descriptive message
+  > 6. Stage and commit the second change separately
+  > 7. Run git log --oneline -3 to see your two clean commits
+  > 8. Reset:  git reset HEAD~2
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. CHALLENGE: Surgical Staging                            Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You have been working on the TaskFlow app and made several changes to a
+  single file. Your task is to separate those changes into clean, atomic
+  commits using interactive staging.
+
+  GOAL:
+    A modified file contains three distinct changes (a bug fix, a new
+    feature, and a formatting cleanup). Create three separate commits,
+    each containing only one logical change, with proper Conventional
+    Commit messages.
+
+  SETUP:
+    git checkout exercise/04-staging
+
+  SCENARIO:
+    The file practice_files/webapp/app.py has been modified with:
+      1. A bug fix in the error handling (lines ~20-25)
+      2. A new /health endpoint (lines ~40-50)
+      3. Import reformatting at the top of the file (lines ~1-5)
+
+    You must create three commits:
+      - fix(app): correct error handling for missing tasks
+      - feat(app): add health check endpoint
+      - style(app): reformat import statements
+
+  STEPS:
+  > 1. Check out the exercise branch
+  > 2. Run "git diff" to see all three changes
+  > 3. Use "git add -p" to stage ONLY the bug fix hunks
+  > 4. Verify with "git diff --staged"
+  > 5. Commit:  git commit -v
+  > 6. Repeat for the feature change
+  > 7. Repeat for the style change
+  > 8. Verify:  git log --oneline -3
+
+  HINT:
+    Use the "s" option to split hunks if Git groups two changes together.
+    If "s" cannot split further, use "e" to manually edit the hunk.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    Open Lazygit, navigate to the file in the "Files" panel, press Enter
+    to see individual hunks, then press Space to stage/unstage each hunk
+    independently. Lazygit makes patch staging visual and intuitive.
+
+  NEOVIM:
+    With the Fugitive plugin, run :Gdiffsplit to see a side-by-side diff.
+    Use :Gitsigns stage_hunk (if using gitsigns.nvim) to stage individual
+    hunks directly from the buffer.
+
+  RESET:
+    git checkout main && git branch -D exercise/04-staging-solution 2>/dev/null
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: The Commit Message Audit                    Difficulty: *
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Review the TaskFlow commit history and rewrite three poorly-worded
+    commit messages using interactive rebase.
+
+  SETUP:
+    git checkout exercise/04-messages
+
+  STEPS:
+  > 1. Run: git log --oneline -10
+  > 2. Identify three commits with vague or poorly formatted messages
+  > 3. Use: git rebase -i HEAD~10
+  > 4. Change "pick" to "reword" for the three bad commits
+  > 5. Rewrite each message following Conventional Commits format
+  > 6. Verify: git log --oneline -10
+
+  HINT:
+    Remember the seven rules. Use imperative mood, keep subject under
+    50 characters, and separate subject from body with a blank line.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    In the "Commits" panel, select a commit and press "r" to reword its
+    message directly.
+
+  NEOVIM:
+    Fugitive's :Git rebase -i HEAD~10 opens the rebase todo list in a
+    Neovim buffer where you can edit pick/reword directives natively.
+
+  RESET:
+    git checkout main
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git add -p is your most powerful staging tool. It lets you create
+     commits that contain exactly one logical change, even when you have
+     made many changes to a single file.
+
+  2. git add -N makes new files visible to git diff and git add -p,
+     bridging the gap between untracked and tracked files.
+
+  3. Conventional Commits (feat, fix, docs, style, refactor, test, chore)
+     give your history a consistent, parseable structure.
+
+  4. git commit -v shows the staged diff in your editor, helping you
+     write accurate commit messages and catch mistakes.
+
+  5. Atomic commits (one logical change per commit) make your history
+     useful for bisecting, reverting, cherry-picking, and code review.
+
+  6. The staging area is not a chore -- it is a precision tool. Treat it
+     as your commit workshop where you assemble exactly the right changes.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  FURTHER READING
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  - Conventional Commits specification:
+      https://www.conventionalcommits.org/
+
+  - Chris Beams, "How to Write a Git Commit Message":
+      https://cbea.ms/git-commit/
+
+  - Pro Git Book, Chapter 2.2 -- Recording Changes:
+      https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository
+
+  - git-add(1) manual page:
+      https://git-scm.com/docs/git-add
+
+==============================================================================
+  END OF LESSON 04
+==============================================================================

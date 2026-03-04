@@ -1,0 +1,538 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 15: Cherry-Pick, Reflog, and Recovery
+==============================================================================
+
+  Sometimes you don't want to merge an entire branch — you just need
+  ONE specific commit from somewhere else. That's cherry-pick.
+
+  And sometimes everything goes wrong — you accidentally delete a branch,
+  do a bad reset, or lose commits in a botched rebase. That's when the
+  reflog saves your life.
+
+  This lesson covers Git's precision tools and safety nets:
+
+    1. git cherry-pick   — Grab individual commits from other branches
+    2. git reflog        — The hidden log of everything HEAD has done
+    3. Recovering deleted branches
+    4. Recovering from bad rebase/reset
+    5. git fsck          — The last resort for finding lost objects
+
+  After this lesson, you'll never again feel that sinking dread when
+  something goes wrong in Git. There's (almost) always a way back.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: git cherry-pick — Selective Commit Copying
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Cherry-pick takes a commit from one branch and applies it to another
+  as a NEW commit. It copies the changes — it does not move or merge.
+
+       main:     A --- B --- C
+                        \
+       feature:          D --- E --- F
+
+  Say commit E contains a critical bugfix that you need on main right
+  now, but the rest of the feature branch isn't ready.
+
+       git checkout main
+       git cherry-pick E
+
+       main:     A --- B --- C --- E'
+                        \
+       feature:          D --- E --- F
+
+  E' is a NEW commit with the same changes as E but a different hash.
+  The original E on the feature branch is untouched.
+
+  Commands:
+    git cherry-pick <commit>            Apply one commit
+    git cherry-pick <commit1> <commit2> Apply multiple commits (in order)
+    git cherry-pick <start>..<end>      Apply a range of commits
+    git cherry-pick --no-commit <hash>  Apply changes without committing
+                                        (stages them for you to review)
+
+  Handling conflicts:
+    If the cherry-picked commit conflicts with the current branch:
+      1. Resolve the conflicts manually
+      2. git add <resolved files>
+      3. git cherry-pick --continue
+
+    Or bail out:
+      git cherry-pick --abort
+
+  When to use cherry-pick:
+
+    +---------------------------------------+-------------------------------+
+    | Scenario                              | Why cherry-pick?              |
+    +---------------------------------------+-------------------------------+
+    | Hotfix needed on main from a          | Feature isn't ready to merge, |
+    | feature branch                        | but the fix is urgent         |
+    +---------------------------------------+-------------------------------+
+    | Backporting a fix to a release branch | Only specific fixes should    |
+    |                                       | go to older releases          |
+    +---------------------------------------+-------------------------------+
+    | Accidentally committed to the wrong   | Move the commit to the right  |
+    | branch                                | branch                        |
+    +---------------------------------------+-------------------------------+
+
+  CAUTION: Cherry-picking creates DUPLICATE changes across branches. When
+  the feature branch is eventually merged, Git is usually smart enough to
+  handle this, but it can occasionally cause confusing conflicts. Use it
+  sparingly and deliberately.
+
+  TRY IT NOW:
+  > 1. Create two branches:
+  >      git checkout -b hotfix-source
+  >      echo "critical fix" > fix.py && git add . && git commit -m "urgent bugfix"
+  >      git checkout main
+  > 2. Cherry-pick the fix:
+  >      git log --oneline hotfix-source    # note the commit hash
+  >      git cherry-pick <hash>
+  > 3. Verify:
+  >      git log --oneline                  # new commit on main
+  >      cat fix.py                         # changes are here
+  >      git log --oneline hotfix-source    # original still there too
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: git reflog — Your Safety Net
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The reflog (reference log) records every time HEAD changes in your
+  local repository. Every commit, checkout, rebase, reset, merge,
+  cherry-pick — it's ALL logged.
+
+  Think of it as Git's "undo history" or "browser back button."
+
+  Run it:
+
+    git reflog
+
+  Output looks like:
+
+    abc1234 HEAD@{0}: commit: Add pagination
+    def5678 HEAD@{1}: rebase (finish): returning to refs/heads/feature
+    111aaaa HEAD@{2}: rebase (pick): Add auth module
+    222bbbb HEAD@{3}: rebase (start): checkout main
+    333cccc HEAD@{4}: checkout: moving from main to feature
+    444dddd HEAD@{5}: reset: moving to HEAD~3
+    555eeee HEAD@{6}: commit: Add database config
+    666ffff HEAD@{7}: commit: Add models
+    777gggg HEAD@{8}: commit: Initial setup
+
+  Every entry has:
+    - A hash you can go back to
+    - A HEAD@{N} reference (N = how many moves ago)
+    - A description of what happened
+
+  The CRUCIAL insight: even after a hard reset or deleted branch, the
+  commits are NOT immediately destroyed. They linger as "dangling"
+  objects for at least 30 days (default gc.reflogExpire). The reflog
+  is your map to find them.
+
+  Commands:
+    git reflog                       Show HEAD's reflog
+    git reflog show <branch>         Show a specific branch's reflog
+    git reflog --date=relative       Show with relative timestamps
+    git reflog --date=iso            Show with ISO timestamps
+    git diff HEAD@{0} HEAD@{3}       Diff between reflog entries
+
+  Reading the reflog:
+
+    HEAD@{0} = where HEAD is right now
+    HEAD@{1} = where HEAD was before the last operation
+    HEAD@{N} = where HEAD was N operations ago
+
+  IMPORTANT: The reflog is LOCAL only. It is not shared, not pushed,
+  not cloned. It only exists on YOUR machine. If you clone a fresh
+  copy, the reflog starts empty.
+
+  TRY IT NOW:
+  > 1. Run: git reflog
+  >    Study the output. Every move you've made is there.
+  > 2. Count back to find a specific past state.
+  > 3. Try: git show HEAD@{5}
+  >    This shows you the commit that was HEAD five moves ago.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Recovering Deleted Branches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You delete a branch. Panic sets in. But the commits are still there
+  — you just lost the LABEL (branch name) that pointed to them.
+
+  Recovery steps:
+
+    1. Find the commit hash in the reflog:
+
+         git reflog
+
+       Look for entries like:
+         abc1234 HEAD@{14}: checkout: moving from deleted-branch to main
+
+       Or:
+         abc1234 HEAD@{15}: commit: Last commit on deleted-branch
+
+    2. Recreate the branch pointing to that commit:
+
+         git branch recovered-branch abc1234
+
+    That's it. Your branch is back with all its commits.
+
+  Diagram:
+
+    BEFORE deletion:
+      main:     A --- B --- C
+                       \
+      feature:          D --- E  <-- feature (branch label)
+
+    AFTER: git branch -D feature
+      main:     A --- B --- C
+                       \
+                        D --- E     (commits still exist, but no label!)
+
+    AFTER: git branch feature <hash-of-E>
+      main:     A --- B --- C
+                       \
+      feature:          D --- E  <-- feature (restored!)
+
+  Alternative: if you JUST deleted it, the shortcut is:
+
+    git branch <name> <hash>
+
+  And the hash might still be on your screen from the deletion message:
+
+    "Deleted branch feature (was abc1234)."
+
+  TRY IT NOW:
+  > 1. Create a branch with some work:
+  >      git checkout -b doomed-branch
+  >      echo "precious" > gold.txt && git add . && git commit -m "precious data"
+  >      git checkout main
+  > 2. Delete it:
+  >      git branch -D doomed-branch
+  > 3. Recover it:
+  >      git reflog                           # find the commit hash
+  >      git branch doomed-branch <hash>      # restore!
+  >      git log --oneline doomed-branch      # verify it's back
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Recovering from Bad Rebase or Reset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Did a rebase go wrong? Did you --hard reset too far? The reflog has
+  your back.
+
+  SCENARIO 1: Bad hard reset
+
+    You ran: git reset --hard HEAD~5
+    and immediately regret it.
+
+    Recovery:
+      git reflog
+      # Find the entry BEFORE the reset, e.g., HEAD@{1}
+      git reset --hard HEAD@{1}
+      # You're back to where you were before the bad reset
+
+  SCENARIO 2: Bad rebase
+
+    You rebased and the result is a mess — conflicts were resolved
+    wrong, commits are mangled.
+
+    Recovery:
+      git reflog
+      # Find the entry where HEAD was BEFORE the rebase started,
+      # usually labeled "rebase (start)" or the checkout before it
+      git reset --hard <hash-before-rebase>
+      # Your branch is restored to its pre-rebase state
+
+  SCENARIO 3: Recovering a specific commit
+
+    You dropped a commit during interactive rebase and want it back.
+
+      git reflog
+      # Find the dropped commit's hash
+      git cherry-pick <hash>
+      # The commit is re-applied to your current branch
+
+  VISUAL WALKTHROUGH of bad reset recovery:
+
+    State 1 (before reset):
+      A --- B --- C --- D --- E  [feature]  HEAD@{1}
+
+    State 2 (after bad reset --hard HEAD~3):
+      A --- B  [feature]  HEAD@{0}
+               \
+                C --- D --- E  (dangling, but in reflog!)
+
+    Recovery:
+      git reset --hard HEAD@{1}
+
+    State 3 (recovered):
+      A --- B --- C --- D --- E  [feature]  HEAD@{0}
+
+  The reflog remembers where every branch tip was. As long as you act
+  within the gc.reflogExpire window (default 30 days for reachable,
+  90 days for unreachable), you can recover.
+
+  TRY IT NOW:
+  > 1. Create a series of commits:
+  >      for i in 1 2 3 4 5; do
+  >        echo "file $i" > "file$i.txt" && git add . && git commit -m "commit $i"
+  >      done
+  > 2. "Accidentally" hard reset:
+  >      git reset --hard HEAD~4
+  >      git log --oneline            # only 1 commit visible!
+  > 3. Recover:
+  >      git reflog                   # find HEAD@{1}
+  >      git reset --hard HEAD@{1}
+  >      git log --oneline            # all 5 commits are back!
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: git fsck — The Last Resort
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  If the reflog doesn't have what you need (maybe it expired, or you're
+  recovering from a corrupted repository), git fsck (file system check)
+  can find ALL unreachable objects in the Git database.
+
+    git fsck --unreachable
+
+  Output:
+
+    unreachable commit abc1234...
+    unreachable commit def5678...
+    unreachable blob 111aaaa...
+    unreachable tree 222bbbb...
+
+  You can then inspect each one:
+
+    git show abc1234
+
+  And recover the ones you need:
+
+    git branch recovered abc1234        # for commits
+    git cherry-pick abc1234             # to re-apply a commit
+
+  More specific searches:
+
+    git fsck --lost-found
+
+  This copies all dangling objects to .git/lost-found/ where you can
+  browse them at your leisure.
+
+  The difference between reflog and fsck:
+
+    +-------------------+--------------------------------------------+
+    | Tool              | What it finds                              |
+    +-------------------+--------------------------------------------+
+    | git reflog        | Every position HEAD (or a branch) has been |
+    |                   | at, in chronological order. Easy to read.  |
+    +-------------------+--------------------------------------------+
+    | git fsck          | EVERY unreachable object in the database.  |
+    |                   | Harder to parse, but more thorough.        |
+    +-------------------+--------------------------------------------+
+
+  Use reflog first — it's ordered and readable. Resort to fsck when
+  the reflog can't help.
+
+  Commands:
+    git fsck                         Check repository integrity
+    git fsck --unreachable           List all unreachable objects
+    git fsck --lost-found            Copy dangling objects to lost-found
+    git fsck --no-reflogs            Treat reflog entries as unreachable too
+
+  TRY IT NOW:
+  > 1. Run: git fsck --unreachable
+  >    If you've been following along with the exercises, you should
+  >    see some unreachable commits from earlier resets and rebases.
+  > 2. Pick one and inspect it: git show <hash>
+  > 3. Try: git fsck --lost-found && ls .git/lost-found/commit/
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Putting It All Together — The Recovery Mindset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When something goes wrong in Git, follow this mental checklist:
+
+    STEP 1: DON'T PANIC.
+            Don't run more commands hoping to fix it. Stop and assess.
+
+    STEP 2: CHECK THE REFLOG.
+            git reflog
+            99% of the time, what you lost is right there.
+
+    STEP 3: IDENTIFY THE TARGET.
+            Find the commit hash of the state you want to return to.
+
+    STEP 4: RECOVER.
+            - Lost branch?       git branch <name> <hash>
+            - Bad reset?         git reset --hard <hash>
+            - Bad rebase?        git reset --hard <hash>
+            - Need one commit?   git cherry-pick <hash>
+            - Total confusion?   git checkout -b rescue <hash>
+                                 (create a new branch from the good state)
+
+    STEP 5: IF REFLOG FAILS, USE FSCK.
+            git fsck --unreachable
+            Manually inspect dangling commits.
+
+    STEP 6: VERIFY.
+            git log --oneline
+            git diff
+            Make sure you're in the state you expect.
+
+  A useful mnemonic:
+
+    "In Git, commits are forever (for at least 30 days)."
+
+  Even when you think you've deleted something, the raw data is still
+  in .git/objects. The reflog and fsck are your tools to find it.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: Cherry-Pick and Recovery                    Difficulty: ***
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This challenge has two parts: a cherry-pick exercise and a recovery
+  exercise. Both use pre-built branches in this repository.
+
+  GOAL:
+    Part A: Cherry-pick a bugfix from one branch onto main.
+    Part B: "Accidentally" delete a branch and recover it using reflog.
+
+  SETUP:
+    Make sure you are on main:
+      git checkout main
+
+    Verify the exercise branches exist:
+      git branch -a | grep -E "bugfix/login-fix|exercise/detached-head"
+
+  PART A — Cherry-Pick the Bugfix:
+
+    The branch bugfix/login-fix contains a single commit that adds a
+    sanitize_input() function to utils.py. This is an urgent security
+    fix that needs to go to main immediately, but the rest of the
+    bugfix work isn't ready to merge.
+
+    1. Examine the commit on the bugfix branch:
+         git log --oneline bugfix/login-fix
+         git show bugfix/login-fix
+
+    2. Cherry-pick it onto main:
+         git checkout main
+         git cherry-pick bugfix/login-fix
+         (Since there's only one commit, you can reference the branch
+          name directly — it resolves to the branch tip commit.)
+
+    3. Verify:
+         git log --oneline -3      # new commit should appear
+         git show HEAD              # should show sanitize_input()
+
+  PART B — Delete and Recover a Branch:
+
+    The branch exercise/detached-head contains 2 commits of "important
+    work" that you're going to "accidentally" lose and then recover.
+
+    1. First, note the commit hash at the tip of the branch:
+         git log --oneline exercise/detached-head -2
+
+    2. "Accidentally" delete the branch:
+         git branch -D exercise/detached-head
+
+    3. Now recover it using the reflog:
+         git reflog
+         # Look for the checkout or commit entry related to
+         # exercise/detached-head. Find its commit hash.
+
+    4. Restore the branch:
+         git branch exercise/detached-head <hash>
+
+    5. Verify:
+         git log --oneline exercise/detached-head -2
+         # Both commits should be back!
+
+  HINT:
+    Part A: If the cherry-pick has conflicts, read the conflict markers
+    carefully. Keep the sanitize_input() function and resolve around it.
+
+    Part B: When searching the reflog, you can also use:
+      git reflog show exercise/detached-head
+    This shows only the reflog entries for that specific branch, which
+    is much easier to parse than the full HEAD reflog.
+
+    Alternative: remember that when you deleted the branch, Git printed
+    "Deleted branch exercise/detached-head (was <hash>)." That hash is
+    exactly what you need.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    Cherry-pick: Navigate to the branch in the branches panel, press
+    enter to see its commits, move to the commit you want, and press
+    'C' (capital C) to cherry-pick it onto the current branch.
+
+    Recovery: Lazygit has a reflog view accessible from the commits
+    panel (press 'g' for reflog). Find the commit and create a branch
+    from it with 'b'.
+
+  NEOVIM:
+    With Fugitive: :Git cherry-pick <hash>
+    With Neogit: Open the log, navigate to the commit, and use the
+    cherry-pick action from the popup menu.
+    For reflog: :Git reflog, then copy the hash and run
+    :Git branch <name> <hash>
+
+  RESET:
+    To fully reset this exercise:
+      git checkout main
+      # If exercise/detached-head was deleted, recover it:
+      git branch exercise/detached-head exercise/detached-head-start
+      # Undo the cherry-pick on main if needed:
+      git reset --hard HEAD~1
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git cherry-pick copies a single commit from one branch to another.
+     It creates a NEW commit with a new hash. Use it for hotfixes and
+     backports.
+
+  2. git reflog is your ultimate safety net. It records every movement
+     of HEAD in your local repository. Commits are almost never truly
+     lost.
+
+  3. Deleted branches are just lost labels — the commits still exist.
+     Find the hash in the reflog and recreate the branch.
+
+  4. Bad rebase or reset? The reflog remembers where your branch was
+     before the operation. Use git reset --hard <reflog-hash> to undo.
+
+  5. git fsck --unreachable is the last resort for finding lost objects
+     when the reflog can't help.
+
+  6. The recovery mindset: STOP, check reflog, find the hash, recover.
+     Don't run more commands in a panic — you'll just create more
+     entries in the reflog to wade through.
+
+  7. Commits persist in the Git object database for at least 30 days
+     after becoming unreachable. This is your grace period for recovery.
+
+  8. The reflog is LOCAL ONLY — it is not pushed, shared, or cloned.
+     You cannot recover someone else's lost work via your reflog.
+
+  9. Prevention is better than recovery. Before dangerous operations
+     (reset --hard, rebase, force push), create a backup branch:
+       git branch backup-before-rebase
+     It costs nothing and can save you the reflog spelunking.
+
+==============================================================================
+  END OF LESSON 15
+==============================================================================

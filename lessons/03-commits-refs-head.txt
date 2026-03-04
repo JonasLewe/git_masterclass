@@ -1,0 +1,499 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 03: Commits, Refs, and HEAD
+==============================================================================
+
+  In Lesson 01, we saw that commits are one of Git's four object types.
+  In Lesson 02, we learned how data flows through the three areas into
+  a commit. Now we go deep on commits themselves: their internal
+  structure, how branches and tags are just pointers, and what HEAD
+  really means.
+
+  This lesson is critical. Almost every Git confusion -- merge
+  conflicts, detached HEAD, lost commits, rebase mishaps -- stems
+  from not understanding what commits, refs, and HEAD actually are.
+
+  In this lesson, you will:
+    - Dissect the anatomy of a commit object
+    - Understand that branches are just movable pointers
+    - Learn what HEAD is and why it matters
+    - Demystify "detached HEAD" state
+    - Walk the commit graph manually using this repo's history
+
+==============================================================================
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Anatomy of a Commit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A commit object contains exactly these fields:
+
+    +---------------------------------------------------------------+
+    |  COMMIT OBJECT                                                |
+    +---------------------------------------------------------------+
+    |  tree      a1b2c3d4e5f6...   (pointer to root tree snapshot) |
+    |  parent    f6e5d4c3b2a1...   (pointer to previous commit)    |
+    |  author    Jonas <email>  1709571234 +0100                   |
+    |  committer Jonas <email>  1709571234 +0100                   |
+    |                                                               |
+    |  Add .editorconfig for consistent formatting                 |
+    +---------------------------------------------------------------+
+
+  Let us break down each field:
+
+  tree:     The COMPLETE snapshot of the project. Not a diff.
+  parent:   The preceding commit (none for root, two+ for merges).
+  author:   Who wrote the changes (name, email, timestamp).
+  committer: Who created the commit object (differs for cherry-pick,
+            rebase, or applied patches).
+  message:  Subject line (<=50 chars) + blank line + body.
+
+  THE COMMIT CHAIN:
+
+    commit 7ef0c15             commit 93eb8be            commit 10f2162
+    +-----------------+        +-----------------+       +-----------------+
+    | tree: aaa111    |        | tree: bbb222    |       | tree: ccc333    |
+    | parent: 93eb8be-|------->| parent: 10f2162-|------>| parent: 56bb5e7 |
+    | author: Jonas   |        | author: Jonas   |       | author: Jonas   |
+    |                 |        |                 |       |                 |
+    | Add .editorconf |        | Add project     |       | Add shared test |
+    | ig for consist..|        | structure to    |       | fixtures in     |
+    +-----------------+        | README          |       | conftest.py     |
+                               +-----------------+       +-----------------+
+         (HEAD)                     (HEAD~1)                  (HEAD~2)
+
+  Each commit points BACKWARD to its parent. Git history is a
+  reverse-linked list (or more accurately, a directed acyclic graph).
+
+  Commands:
+    git cat-file -p <hash>     Inspect any Git object
+    git log --format=raw       Show raw commit data in log
+    git rev-parse HEAD         Resolve a ref to a hash
+
+  TRY IT NOW:
+  > 1. Inspect the latest commit:
+  >      git cat-file -p HEAD
+  >    You will see the tree, parent, author, committer, and message.
+  >
+  > 2. Follow the parent chain:
+  >      git cat-file -p HEAD        # note the parent hash
+  >      git cat-file -p 93eb8be     # the parent commit
+  >      git cat-file -p 10f2162     # the grandparent
+  >
+  > 3. Find the root commit (no parent):
+  >      git cat-file -p fa87d4a
+  >    Notice: there is NO "parent" line. This is the first commit:
+  >    "Initial project structure"
+  >
+  > 4. Inspect the tree of a commit:
+  >      git cat-file -p HEAD | head -1    # get the tree hash
+  >      git cat-file -p <tree-hash>       # see the directory listing
+  >    This tree IS the snapshot. Every file in the project at that
+  >    point in time.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: The Commit Graph (DAG)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git history is a Directed Acyclic Graph (DAG). Every commit points
+  to its parent(s), forming a graph that can branch and merge.
+
+  LINEAR (this repo's main):
+
+    fa87d4a <-- 56c05d3 <-- 8576616 <-- ... <-- 7ef0c15
+
+  BRANCHING:                          MERGED:
+
+    feature/user-auth                   ...--A--B--C--G  <-- main
+    v                                             \  /
+    ...--A--B--C                          D--E--F
+          \
+           D--E--F                    G is a MERGE COMMIT with
+           ^                          TWO parents (C and F).
+           feature/api-endpoints
+
+  Commands:
+    git log --oneline --graph --all    Visual graph of all branches
+    git log --oneline --graph          Graph of current branch only
+
+  TRY IT NOW:
+  > 1. View the full graph:
+  >      git log --oneline --graph --all --decorate | head -30
+  > 2. Count commits on main: git rev-list HEAD --count  (should be 37)
+  > 3. Count on a feature branch: git rev-list feature/user-auth --count
+
+  LAZYGIT TIP:
+  Press "a" in the commits panel to toggle showing all branches.
+  The graph is drawn with colored lines for each branch.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: What Branches Actually Are
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Here is the most important insight in all of Git:
+
+  +---------------------------------------------------------+
+  |                                                         |
+  |   A BRANCH IS A POINTER.                                |
+  |                                                         |
+  |   It is a file containing a 40-character commit hash.   |
+  |   Nothing more.                                         |
+  |                                                         |
+  +---------------------------------------------------------+
+
+  Let us prove it:
+
+    $ cat .git/refs/heads/main
+    7ef0c15d...  (the 40-char hash of the latest commit)
+
+  That file IS the "main" branch. The entire branch. 41 bytes
+  (40 hex chars + newline). Creating a branch means writing a file.
+  Deleting a branch means deleting a file.
+
+  When you make a new commit on a branch, Git:
+    1. Creates the commit object (pointing to the current commit as parent)
+    2. Updates the branch file to contain the new commit's hash
+
+  Before commit:
+
+    main
+    v
+    ...--A--B--C      (main points to C)
+
+  After commit:
+
+             main
+             v
+    ...--A--B--C--D   (main now points to D)
+
+  That is it. The branch pointer just moved forward.
+
+  This repo has several branches, each just a file in .git/refs/heads/:
+    main, feature/user-auth, feature/api-endpoints, bugfix/login-fix,
+    release/v1.0 -- all tiny files containing a 40-char hash.
+
+  Multiple branches can even point to the SAME commit.
+
+  Commands:
+    git branch                     List all local branches
+    git branch <name>              Create a new branch (at HEAD)
+    git branch -d <name>           Delete a branch (just deletes the file!)
+    git branch -v                  Show branches with their commit hashes
+    git rev-parse <branch>         Show the hash a branch points to
+    cat .git/refs/heads/<branch>   Read the raw pointer file
+
+  TRY IT NOW:
+  > 1. List all local branches with their commits:
+  >      git branch -v
+  >    Each line shows: branch name, short hash, commit message.
+  >
+  > 2. See the raw pointer for main:
+  >      cat .git/refs/heads/main
+  >
+  > 3. Compare with rev-parse:
+  >      git rev-parse main
+  >    Same hash! rev-parse just reads that file.
+  >
+  > 4. See what feature/user-auth points to:
+  >      git rev-parse feature/user-auth
+  >
+  > 5. Find where feature/user-auth diverged from main:
+  >      git merge-base main feature/user-auth
+  >    This returns the common ancestor commit.
+  >
+  > 6. See all refs at once:
+  >      git show-ref --heads
+  >    Every local branch and the commit it points to.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Tags -- Immovable Pointers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  If branches are MOVABLE pointers, tags are IMMOVABLE pointers. They
+  mark a specific commit forever. Two types:
+
+  LIGHTWEIGHT: Just a file in .git/refs/tags/ containing a commit hash.
+    $ git tag v0.1 fa87d4a
+
+  ANNOTATED: A full Git object with tagger, date, message, and GPG sig.
+    $ git tag -a v1.0 -m "First stable release" 7ef0c15
+
+  Use lightweight tags for personal bookmarks, annotated for releases.
+
+    Branches (move):              Tags (stay):
+                                                   v1.0
+    main                                           v
+    v                                              |
+    ...--A--B--C--D               ...--A--B--C--D
+                                            ^
+                                            v0.9
+
+  Commands:
+    git tag                        List all tags
+    git tag <name>                 Create lightweight tag at HEAD
+    git tag -a <name> -m "msg"    Create annotated tag at HEAD
+    git tag -d <name>             Delete a tag
+
+  TRY IT NOW:
+  > 1. List existing tags: git tag
+  > 2. See what release/v1.0 points to: git rev-parse release/v1.0
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: HEAD -- Where You Are Right Now
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  HEAD is a special pointer that tells Git: "This is where the user
+  is right now." It determines:
+    - Which branch you are on
+    - Which commit new commits will be based on
+    - What git diff and git status compare against
+
+  HEAD is stored in .git/HEAD. It usually contains a SYMBOLIC
+  REFERENCE to a branch:
+
+    $ cat .git/HEAD
+    ref: refs/heads/main
+
+  This means: "HEAD points to the main branch, which points to
+  commit 7ef0c15."
+
+  The chain of indirection:
+
+    HEAD --> refs/heads/main --> 7ef0c15
+
+  When you commit, Git:
+    1. Creates a new commit with parent = the commit that HEAD
+       (through the branch) points to
+    2. Updates the BRANCH (not HEAD) to point to the new commit
+    3. HEAD still points to the same branch, which now points to
+       the new commit
+
+  Before commit:
+    HEAD -> main -> C
+    ...--A--B--C
+
+  After commit:
+    HEAD -> main -> D
+    ...--A--B--C--D
+
+  When you switch branches (git switch or git checkout), HEAD simply
+  changes which branch it references:
+
+    Before: HEAD -> main -> C          After: HEAD -> feature/auth -> Z
+
+  Commands:
+    cat .git/HEAD                See what HEAD points to
+    git rev-parse HEAD           Resolve HEAD to a commit hash
+    git symbolic-ref HEAD        Show the branch HEAD points to
+    git log -1 HEAD              Show the commit HEAD resolves to
+
+  HEAD SHORTHAND:
+    HEAD~1 (or HEAD~)   Parent of HEAD (one commit back)
+    HEAD~N              N commits back through first parents
+    HEAD^2              Second parent (for merge commits only)
+
+    ~ goes BACK linearly. ^ selects WHICH parent at a merge.
+
+  TRY IT NOW:
+  > 1. See what HEAD points to:
+  >      cat .git/HEAD
+  >    You should see: ref: refs/heads/main
+  >
+  > 2. Resolve the full chain:
+  >      git symbolic-ref HEAD          # refs/heads/main
+  >      git rev-parse HEAD             # the full 40-char hash
+  >      cat .git/refs/heads/main       # same hash
+  >
+  > 3. Use HEAD shortcuts:
+  >      git log -1 --oneline HEAD      # latest commit
+  >      git log -1 --oneline HEAD~1    # previous commit
+  >      git log -1 --oneline HEAD~5    # 5 commits back
+  >
+  > 4. Walk back to the first commit using ~:
+  >      git log -1 --oneline HEAD~36   # should be fa87d4a
+  >    (37 total commits, so HEAD~36 = the first commit)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Detached HEAD State
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Normally, HEAD points to a BRANCH, which points to a commit:
+
+    HEAD -> main -> 7ef0c15    (ATTACHED -- normal state)
+
+  But you can point HEAD directly at a commit, bypassing any branch:
+
+    HEAD -> 93eb8be            (DETACHED -- no branch)
+
+  This happens when you checkout a hash, a tag, or HEAD~N. Git warns:
+
+    $ git checkout 93eb8be
+    Note: switching to '93eb8be'.
+
+    You are in 'detached HEAD' state. You can look around, make
+    experimental changes and commit them, and you can discard any
+    commits you make in this state without impacting any branches
+    by switching back to a branch.
+
+  WHY is this dangerous? If you commit in detached HEAD state, the
+  commit is NOT on any branch. When you switch back, it becomes
+  unreachable:
+
+    Detach and commit:                Switch back to main:
+    HEAD -> F (no branch!)            HEAD -> main -> E
+    ...--A--B--C--D--E (main)         ...--A--B--C--D--E (main)
+              \                                 \
+               F                                 F  <-- LOST!
+
+  F exists in the object database, but nothing points to it. Git's
+  garbage collector will eventually delete it.
+
+  RECOVERY: git reflog shows F's hash. git branch rescue <hash> saves it.
+  SAFE USAGE: Create a branch before committing:
+    git checkout 93eb8be && git checkout -b experiment-branch
+
+  Commands:
+    git checkout <hash>          Enter detached HEAD at a specific commit
+    git switch --detach <hash>   Same thing (newer syntax)
+    git checkout -               Go back to the previous branch
+    git switch -                 Same thing (newer syntax)
+    git reflog                   Show recent HEAD movements
+
+  TRY IT NOW (we will go back to main afterward):
+  > 1. Detach HEAD: git checkout 8576616
+  >    Read Git's warning message carefully.
+  > 2. Inspect: cat .git/HEAD  (raw hash, not a ref!)
+  > 3. Look around: ls practice_files/webapp/
+  >    This was "Add Flask application skeleton" -- fewer files.
+  > 4. Return safely: git checkout main
+  > 5. Verify: cat .git/HEAD  (back to "ref: refs/heads/main")
+  > 6. See the journey: git reflog | head -5
+
+  LAZYGIT TIP:
+  Lazygit shows "HEAD detached at <hash>" in the status bar. Press
+  "n" in the commits panel to create a branch from detached state.
+
+  This repo has an exercise/detached-head branch for practice.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: The Reflog -- Your Safety Net
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The reflog (reference log) records every time HEAD or a branch
+  pointer moves. It is LOCAL only (not shared with remotes) and
+  entries expire after 90 days by default.
+
+  Think of it as an "undo history" for Git itself:
+
+    $ git reflog
+    7ef0c15 HEAD@{0}: checkout: moving from 8576616 to main
+    8576616 HEAD@{1}: checkout: moving from main to 8576616
+    7ef0c15 HEAD@{2}: commit: Add .editorconfig for consistent formatting
+    93eb8be HEAD@{3}: commit: Add project structure to README
+
+  WHY the reflog matters:
+    - Lost a commit after a bad reset? Reflog has it.
+    - Accidentally deleted a branch? Reflog has the commit it pointed to.
+    - Rebase went wrong? Reflog has the pre-rebase state.
+
+  Recovery example:
+    $ git reset --hard HEAD~3       # OOPS! Lost 3 commits!
+    $ git reflog                    # Find the old HEAD
+    $ git reset --hard HEAD@{1}     # Go back to before the reset
+
+  Commands:
+    git reflog                     Show HEAD's movement history
+    git reflog show main           Show main's movement history
+    git reflog --date=relative     Show with relative timestamps
+
+  TRY IT NOW:
+  > 1. View the reflog:
+  >      git reflog | head -15
+  >
+  > 2. View with dates:
+  >      git reflog --date=relative | head -10
+
+  NEOVIM TIP:
+  With fugitive.vim, browse the reflog with :Git reflog. Navigate
+  to any entry and press Enter to see that commit.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Ref Syntax Quick Reference
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git has a rich syntax for referring to commits:
+
+    SYNTAX              MEANING
+    ------              -------
+    HEAD                Current commit
+    HEAD~1              Parent of HEAD
+    HEAD~3              3 commits before HEAD
+    HEAD^2              Second parent (merge commits only)
+    HEAD@{1}            Previous position of HEAD (from reflog)
+    main@{yesterday}    Where main pointed yesterday
+    HEAD~3..HEAD        Range: 3 commits (exclusive..inclusive)
+    main..feature       Commits in feature but not in main
+    :/fix bug           First commit matching "fix bug" in message
+
+  These work EVERYWHERE: git log, git diff, git show, git checkout.
+
+  TRY IT NOW:
+  > 1. Find a commit by message:
+  >      git show :/initial --stat
+  >    Finds commit fa87d4a ("Initial project structure").
+  >
+  > 2. See commits unique to a feature branch:
+  >      git log --oneline main..feature/user-auth
+  >
+  > 3. Trace the full pointer chain:
+  >      cat .git/HEAD                          # get branch name
+  >      cat .git/refs/heads/main               # get commit hash
+  >      git cat-file -p 7ef0c15                # get tree + parent
+  >      git cat-file -p <tree-hash>            # see the snapshot
+  >
+  > 4. List every ref in the repo:
+  >      git for-each-ref --format='%(refname:short) %(objectname:short) %(subject)'
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. A COMMIT contains: tree (snapshot), parent(s), author, committer,
+     and message. It is identified by its SHA-1 hash.
+
+  2. History is a DIRECTED ACYCLIC GRAPH (DAG). Each commit points
+     backward to its parent(s). Merges create multi-parent commits.
+
+  3. A BRANCH is just a file containing a commit hash. It moves
+     forward with each commit. Creating/deleting branches is instant.
+
+  4. A TAG is like a branch that never moves. Use annotated tags
+     for releases, lightweight tags for personal bookmarks.
+
+  5. HEAD points to your current branch (attached) or directly to a
+     commit (detached). Always know which state you are in.
+
+  6. The REFLOG records every HEAD/branch movement. It is your safety
+     net for recovering from bad resets, deleted branches, and rebases.
+
+  7. REF SYNTAX: HEAD~3 (ancestor), main..feature (range),
+     HEAD@{1} (reflog), :/message (search). Works everywhere.
+
+  8. Everything is POINTERS and HASHES. HEAD -> branch -> commit ->
+     tree -> blobs. Once you see this chain, Git makes total sense.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  NEXT: Lesson 04 -- Branching and Merging
+  You now have a solid foundation: Git's object model, the three
+  areas, and the commit/ref/HEAD system. Next, we will use this
+  knowledge to understand branching strategies, fast-forward vs.
+  three-way merges, and how to resolve merge conflicts.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

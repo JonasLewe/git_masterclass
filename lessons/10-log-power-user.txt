@@ -1,0 +1,433 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 10: Git Log Power User
+==============================================================================
+
+  Git log is far more than "git log". It is one of the most powerful tools
+  in your daily workflow -- when you know how to use it. This lesson will
+  transform you from someone who scrolls through commit lists into someone
+  who can surgically extract the exact history they need in seconds.
+
+  We will cover output formatting, filtering, range queries, path scoping,
+  and building aliases that make your log commands effortless.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Basic Output Modes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  By default, "git log" shows every commit with full metadata: hash, author,
+  date, and the full commit message. That is great for reading, but terrible
+  for scanning. Git gives you several built-in output modes.
+
+  Commands:
+    git log --oneline         One line per commit: short hash + subject
+    git log --stat            Show file change statistics per commit
+    git log --shortstat       Just the summary line (X files, Y ins, Z del)
+    git log --name-only       List changed filenames per commit
+    git log --name-status     List filenames with A/M/D status indicators
+    git log -p                Show full diffs (patches) for each commit
+    git log -3                Limit output to the last 3 commits
+
+  The --oneline flag is your everyday workhorse. It compresses each commit
+  into a single line showing the abbreviated hash and the subject line:
+
+    7ef0c15 Add .editorconfig for consistent formatting
+    93eb8be Add project structure to README
+    10f2162 Add shared test fixtures in conftest.py
+
+  Combine flags freely. For instance, "git log --oneline --stat -5" shows
+  the last 5 commits, each on one line, followed by their file statistics.
+
+  TRY IT NOW:
+  > 1. Run "git log --oneline" and scan the 37 commits on main.
+  > 2. Run "git log --oneline --stat -5" to see what the 5 most recent
+  >    commits changed.
+  > 3. Run "git log --name-status -3" to see filenames with status codes.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Visualizing Branches with --graph
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Real repositories have branches, merges, and diverging histories. The
+  --graph flag draws an ASCII art tree in your terminal showing how commits
+  relate to each other.
+
+  Commands:
+    git log --graph                       ASCII branch graph
+    git log --graph --oneline             Compact graph view
+    git log --graph --oneline --all       Graph ALL branches and tags
+    git log --graph --oneline --decorate  Show branch/tag labels on commits
+
+  The --all flag is critical: without it, you only see the history of your
+  current branch. With --all, you see every branch, every tag, and how they
+  all connect.
+
+  The --decorate flag adds labels like (HEAD -> main, tag: v1.0.0) next to
+  commits. In modern Git (2.13+), --decorate is on by default, but it is
+  good practice to include it explicitly in aliases.
+
+  The classic "pretty log" command combines all of these:
+
+    git log --graph --oneline --all --decorate
+
+  This single command gives you a complete bird's-eye view of your entire
+  repository. Many developers alias this to "git lol" or "git lg".
+
+  TRY IT NOW:
+  > 1. Run "git log --graph --oneline --all --decorate" and study the
+  >    output. Notice how exercise/* branches diverge from main.
+  > 2. Find where exercise/bisect-hunt branches off from main.
+  > 3. Find the tags v0.1.0, v0.2.0, and v1.0.0 in the graph.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Custom Formatting with --format
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When the built-in modes are not enough, --format (or --pretty=format:)
+  lets you build your own output template using placeholders.
+
+  Common placeholders:
+    %H    Full commit hash
+    %h    Abbreviated commit hash
+    %an   Author name
+    %ae   Author email
+    %ad   Author date (respects --date= flag)
+    %ar   Author date, relative (e.g., "2 days ago")
+    %cn   Committer name
+    %s    Subject (first line of commit message)
+    %b    Body (rest of commit message)
+    %d    Ref names (branches, tags) -- like --decorate
+    %C()  Color codes: %C(red), %C(green), %C(bold blue), %C(reset)
+
+  Commands:
+    git log --format="%h %an %s"
+      Compact: hash, author, subject on one line.
+
+    git log --format="%h %ar %s"
+      Compact with relative dates instead of author name.
+
+    git log --format="%C(yellow)%h%C(reset) %C(green)%ar%C(reset) %s %C(bold blue)<%an>%C(reset)"
+      Colored output: yellow hash, green date, blue author.
+
+    git log --format="%h %ad %s" --date=short
+      Use short date format (YYYY-MM-DD) with %ad.
+
+    git log --format="%h %ad %s" --date=format:"%Y-%m-%d %H:%M"
+      Custom date format with strftime syntax.
+
+  The colored format string is long but extremely readable in the terminal.
+  This is a prime candidate for a git alias (covered later in this lesson).
+
+  TRY IT NOW:
+  > 1. Run: git log --format="%h %an %s" -10
+  >    You should see output like:
+  >      7ef0c15 Jonas Lewe Add .editorconfig for consistent formatting
+  > 2. Run: git log --format="%h %ar %s" -10
+  >    Notice relative dates like "3 days ago".
+  > 3. Try the colored format string above and compare the readability.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Filtering by Author, Date, and Message
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Large projects have hundreds of contributors and thousands of commits.
+  Filtering lets you find exactly what you need without scrolling.
+
+  Commands:
+    git log --author="Jonas"
+      Show only commits by authors matching "Jonas" (substring match).
+
+    git log --author="Jonas\|Alice"
+      Show commits by Jonas OR Alice (regex OR).
+
+    git log --since="2025-01-01"
+      Show commits after January 1, 2025.
+
+    git log --since="2 weeks ago"
+      Show commits from the last two weeks. Natural language works.
+
+    git log --until="2025-06-01"
+      Show commits before June 1, 2025.
+
+    git log --since="2025-01-01" --until="2025-06-01"
+      Commits in a date range. Combine both flags.
+
+    git log --grep="fix"
+      Show commits whose message contains "fix" (case-sensitive).
+
+    git log --grep="fix" -i
+      Case-insensitive message search.
+
+    git log --grep="refactor" --grep="test" --all-match
+      Commits whose message contains BOTH "refactor" AND "test".
+      Without --all-match, it is OR logic.
+
+  Note: --author also accepts regular expressions. Searching for
+  --author="^Jonas" would match authors whose name starts with Jonas.
+
+  TRY IT NOW:
+  > 1. Run: git log --oneline --author="Jonas"
+  >    (All commits in this repo are by Jonas Lewe.)
+  > 2. Run: git log --oneline --grep="Add"
+  >    How many commits have "Add" in the subject line?
+  > 3. Run: git log --oneline --grep="refactor"
+  >    Find the refactoring commits across all branches:
+  >    git log --oneline --all --grep="refactor"
+  > 4. Run: git log --oneline --since="2025-01-01" --until="2025-12-31"
+  >    and see what the date range filter looks like in this repo.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Pickaxe Search with -S and -G
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The --grep flag searches commit MESSAGES. But what if you want to find
+  when a specific piece of CODE was added or removed? That is what -S
+  (the "pickaxe") and -G are for.
+
+  Commands:
+    git log -S "calculate_average"
+      Find commits that ADDED or REMOVED the string "calculate_average".
+      This is a content-level search: it checks the actual diffs.
+
+    git log -S "calculate_average" --all
+      Search across all branches, not just the current one.
+
+    git log -S "calculate_average" -p
+      Show the full diff so you can see the exact change.
+
+    git log -G "def.*average"
+      Like -S but uses a regex pattern. Finds commits where any line
+      matching the regex was added or removed.
+
+  The difference between -S and -G:
+  - -S counts occurrences: it triggers when the count of the string in
+    the file changes (i.e., the string was added or removed).
+  - -G matches lines: it triggers when any added or removed line matches
+    the regex pattern.
+
+  Use -S for exact strings (function names, variable names, constants).
+  Use -G for patterns (any function definition, any import of a module).
+
+  TRY IT NOW:
+  > 1. Run: git log -S "calculate_average" --all --oneline
+  >    Find every commit that added or removed "calculate_average".
+  > 2. Run: git log -S "Flask" --oneline
+  >    Find when Flask was first introduced to the codebase.
+  > 3. Run: git log -G "def test_" --oneline -5
+  >    Find recent commits that added or removed test functions.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Path Filtering
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You can restrict git log to only show commits that touched specific
+  files or directories. Use "--" to separate paths from other arguments.
+
+  Commands:
+    git log -- README.md
+      Show only commits that modified README.md.
+
+    git log --oneline -- practice_files/
+      Show commits that changed anything under practice_files/.
+
+    git log --oneline -- "*.py"
+      Show commits that changed any Python file (shell glob).
+
+    git log --oneline -- app/ practice_files/webapp/
+      Multiple paths: show commits touching either directory.
+
+    git log --follow -- path/to/renamed_file.py
+      Track file history across renames. Without --follow, log stops
+      at the rename commit.
+
+    git log -p -- README.md
+      Show the full diff of each commit, but only for README.md.
+
+  Path filtering is incredibly useful for understanding the history of a
+  specific module, config file, or feature area without noise from the
+  rest of the codebase.
+
+  TRY IT NOW:
+  > 1. Run: git log --oneline -- README.md
+  >    How many commits touched the README?
+  > 2. Run: git log --oneline -- practice_files/webapp/
+  >    See the history of the webapp directory on main.
+  > 3. Run: git log --oneline --all -- practice_files/webapp/calculator.py
+  >    Find every commit (on any branch) that touched calculator.py.
+  > 4. Combine filters:
+  >    git log --oneline --author="Jonas" --grep="Add" -- practice_files/
+  >    Commits by Jonas with "Add" in the message touching practice_files.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Commit Ranges
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Ranges let you ask questions like "what changed between these two
+  points?" -- essential for code reviews, releases, and debugging.
+
+  Commands:
+    git log main..exercise/bisect-hunt
+      Commits on exercise/bisect-hunt that are NOT on main.
+      Read as "what does bisect-hunt have that main does not?"
+
+    git log exercise/bisect-hunt..main
+      The reverse: commits on main not on bisect-hunt.
+
+    git log v0.1.0..v0.2.0
+      What changed between tag v0.1.0 and tag v0.2.0?
+
+    git log v0.2.0..v1.0.0 --oneline
+      Changes in the v1.0.0 release since v0.2.0.
+
+    git log main...exercise/bisect-hunt --oneline
+      Three dots: commits on EITHER side but not on BOTH.
+      Useful for seeing what has diverged.
+
+    git log main...exercise/bisect-hunt --oneline --left-right
+      Adds < or > markers showing which side each commit is on.
+
+  Two dots (..) means "in B but not in A" -- an asymmetric difference.
+  Three dots (...) means "in A or B but not in both" -- a symmetric diff.
+
+  These ranges work with all log flags: --oneline, --stat, --graph, etc.
+
+  TRY IT NOW:
+  > 1. Run: git log --oneline main..exercise/bisect-hunt
+  >    See the 12 commits that bisect-hunt added on top of main.
+  > 2. Run: git log --oneline v0.1.0..v0.2.0
+  >    What features were added between v0.1.0 and v0.2.0?
+  > 3. Run: git log --oneline v0.2.0..v1.0.0
+  >    What went into the v1.0.0 release?
+  > 4. Run: git log --oneline --left-right main...exercise/bisect-hunt
+  >    See which commits belong to which side of the divergence.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Useful Git Log Aliases
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The most powerful log commands are long. Aliases fix that. Add these
+  to your ~/.gitconfig under the [alias] section, or use git config:
+
+  Commands:
+    git config --global alias.lg "log --graph --oneline --all --decorate"
+      The classic pretty log. Usage: git lg
+
+    git config --global alias.ll "log --oneline -20"
+      Quick recent history. Usage: git ll
+
+    git config --global alias.lf "log --format='%C(yellow)%h%C(reset) %C(green)%ar%C(reset) %s %C(bold blue)<%an>%C(reset)' --all"
+      Fancy colored log. Usage: git lf
+
+    git config --global alias.today "log --oneline --since='midnight'"
+      What did I do today? Usage: git today
+
+    git config --global alias.mylog "log --oneline --author='Jonas'"
+      My commits only. Usage: git mylog
+
+    git config --global alias.changelog "log --oneline --no-merges"
+      Clean changelog without merge commits. Usage: git changelog
+
+  You can also put these in your shell's rc file as shell aliases:
+
+    alias gl="git log --graph --oneline --all --decorate"
+    alias gls="git log --oneline --stat -10"
+
+  Or in a lazygit custom command configuration for GUI access.
+
+  The best alias is the one you actually use. Start with "git lg" for the
+  graph view and "git ll" for quick recent history. Add more as your
+  workflow demands them.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  9. CHALLENGE: Explore This Repo's History              Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Use git log with various flags and filters to answer questions about
+    this repository's history. Write down your answers.
+
+  QUESTIONS:
+    1. How many total commits are on the main branch?
+       (Hint: git log --oneline | wc -l)
+
+    2. What is the commit message of the very first commit?
+       (Hint: git log --oneline --reverse | head -1)
+
+    3. How many commits are between tags v0.1.0 and v0.2.0?
+       (Hint: use a range with --oneline and pipe to wc -l)
+
+    4. How many commits does the exercise/bisect-hunt branch have
+       that main does not?
+       (Hint: git log --oneline main..exercise/bisect-hunt | wc -l)
+
+    5. Which commits added or removed the word "middleware"?
+       (Hint: use -S with --oneline)
+
+    6. How many commits touched the README.md file?
+       (Hint: path filtering with --)
+
+    7. Find the commit that added the Dockerfile.
+       (Hint: git log --oneline --diff-filter=A -- Dockerfile)
+
+  SETUP:
+    Make sure you are on the main branch:
+      git checkout main
+
+  HINT:
+    Combine flags. For example, to find the first commit that added
+    a test file by a specific author in a date range:
+      git log --oneline --author="Jonas" --diff-filter=A -- "tests/*"
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    Press "l" in the commits panel to view log. Use "/" to search.
+    Lazygit does not support all log flags -- use the terminal for
+    advanced queries.
+
+  NEOVIM:
+    With fugitive: :Git log --oneline --all --graph
+    With telescope: :Telescope git_commits
+    With telescope: :Telescope git_bcommits  (buffer/file commits)
+
+  RESET:
+    No reset needed -- log is read-only and changes nothing.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. --oneline is your default. Use it everywhere for scannable output.
+
+  2. --graph --all --decorate gives you the full picture of your repo.
+     Alias it to something short like "git lg".
+
+  3. --format lets you build any output layout. Use %C() for colors.
+
+  4. Filter by --author, --since/--until, and --grep to narrow results.
+     Use -S (pickaxe) to search code changes, not just commit messages.
+
+  5. Path filtering with -- restricts log to specific files or directories.
+     Combine it with other filters for surgical precision.
+
+  6. Ranges (A..B and A...B) let you compare branches, releases, and tags.
+     Two dots = asymmetric. Three dots = symmetric.
+
+  7. Build aliases for the commands you use most. Your most-used commands
+     should be the shortest to type.
+
+  8. git log is READ-ONLY. You cannot break anything. Experiment freely.
+
+
+==============================================================================
+  END OF LESSON 10
+==============================================================================

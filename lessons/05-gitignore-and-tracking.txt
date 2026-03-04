@@ -1,0 +1,474 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 05: .gitignore and File Tracking
+==============================================================================
+
+  Every repository accumulates files that should never be committed:
+  compiled bytecode, editor swap files, OS metadata, dependency folders,
+  environment secrets. Without proper ignore rules, these files clutter
+  your history, bloat your repo, and can even leak credentials.
+
+  This lesson gives you complete mastery over what Git tracks. You will
+  learn the full .gitignore pattern syntax, set up global ignores, remove
+  files that were accidentally committed, and understand the .gitkeep
+  convention for preserving empty directories.
+
+  PRE-REQUISITES:
+    - Lessons 01-04 completed
+    - Understanding of the staging area and commit workflow
+
+  REPO CONTEXT:
+    The TaskFlow Flask app has Python bytecode (__pycache__), virtual
+    environment directories, and other artifacts that need to be properly
+    ignored. Some of these may already be tracked -- and you will fix that.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: .gitignore Pattern Syntax
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A .gitignore file tells Git which files and directories to ignore. Each
+  line in the file is a pattern. Blank lines and lines starting with #
+  are ignored.
+
+  BASIC PATTERNS:
+
+    Pattern             What it matches
+    -------             ---------------
+    *.pyc               Any file ending in .pyc (in any directory)
+    __pycache__/        Any directory named __pycache__ (anywhere)
+    debug.log           Any file named debug.log (in any directory)
+    /debug.log          debug.log ONLY in the repo root directory
+    build/              The build directory (and everything inside it)
+
+  GLOB SYNTAX:
+
+    *                   Matches any string of characters (except /)
+    **                  Matches any string of characters INCLUDING /
+    ?                   Matches exactly one character
+    [abc]               Matches any one of a, b, or c
+    [0-9]               Matches any digit
+
+  DOUBLE-STAR PATTERNS:
+
+    **/logs             "logs" directory anywhere in the tree
+    **/logs/debug.log   "debug.log" in any "logs" directory
+    logs/**             Everything inside "logs" at the repo root
+    a/**/b              Matches a/b, a/x/b, a/x/y/b, etc.
+
+  DIRECTORY-ONLY PATTERNS:
+  A trailing slash means "match only directories":
+
+    build/              Ignores the directory "build" but NOT a file
+                        named "build"
+    logs/               Ignores any directory named "logs"
+
+  Without the trailing slash, both files and directories with that name
+  are matched.
+
+  NEGATION PATTERNS:
+  A leading ! negates the pattern -- it RE-INCLUDES a previously excluded
+  file:
+
+    *.log               Ignore all .log files
+    !important.log      But DO track important.log
+
+  Order matters! Negation only works if the file was excluded by an
+  earlier pattern in the same file or a parent directory's .gitignore.
+
+  WARNING: You cannot negate a file inside an ignored directory:
+
+    build/              Ignore the entire build directory
+    !build/output.js    THIS DOES NOT WORK -- parent dir is ignored
+
+  To achieve this, you must un-ignore the directory first:
+
+    build/*             Ignore everything INSIDE build
+    !build/output.js    Now this works (build/ itself is not ignored)
+
+  COMMENTS:
+
+    # This is a comment
+    \#not-a-comment     Escape # with backslash to match literal #
+
+  TRY IT NOW:
+  > 1. View the current .gitignore:
+  >      cat .gitignore
+  > 2. Create some test files:
+  >      touch test.pyc temp.log .DS_Store
+  >      mkdir -p build/output
+  >      touch build/output/app.js
+  > 3. Run:  git status
+  >    (Notice which files show as untracked)
+  > 4. Add patterns to .gitignore to ignore all of them
+  > 5. Run:  git status  (they should disappear)
+  > 6. Clean up:  rm -rf test.pyc temp.log .DS_Store build/
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Nested and Per-Directory .gitignore Files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You can place .gitignore files in ANY directory of your project, not
+  just the root. Patterns in a nested .gitignore apply relative to the
+  directory containing that file.
+
+  PRECEDENCE (highest to lowest):
+    1. Command-line patterns (git add -f overrides all)
+    2. .gitignore in the same directory as the file
+    3. .gitignore in parent directories (up to repo root)
+    4. .git/info/exclude (repo-local, not shared)
+    5. Global gitignore (configured per user)
+
+  EXAMPLE STRUCTURE:
+
+    project/
+      .gitignore              # *.log, build/
+      src/
+        .gitignore            # *.generated.py
+        models/
+          .gitignore          # !important.generated.py
+      docs/
+        .gitignore            # *.draft.md
+
+  Each .gitignore only affects its directory and subdirectories. This
+  lets different parts of your project have different rules.
+
+  .git/info/exclude:
+  This file works exactly like .gitignore but is NOT committed to the
+  repository. Use it for personal ignores that should not be shared with
+  your team (e.g., your specific editor's files, personal scripts).
+
+  TRY IT NOW:
+  > 1. Create a nested .gitignore:
+  >      echo "*.tmp" > practice_files/.gitignore
+  > 2. Create files to test:
+  >      touch practice_files/data.tmp practice_files/data.csv
+  > 3. Run:  git status
+  >    (data.tmp should be ignored, data.csv should appear)
+  > 4. Clean up:
+  >      rm practice_files/.gitignore practice_files/data.tmp
+  >      rm practice_files/data.csv
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Global .gitignore
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Some files should be ignored across ALL your repositories: OS files
+  (.DS_Store, Thumbs.db), editor files (.swp, .idea/, .vscode/), and
+  other personal artifacts.
+
+  Rather than adding these to every project's .gitignore (which imposes
+  your editor/OS preferences on teammates), set up a global gitignore.
+
+  SETUP:
+
+    git config --global core.excludesFile ~/.gitignore_global
+
+  Then create ~/.gitignore_global with your personal patterns:
+
+    # OS files
+    .DS_Store
+    Thumbs.db
+    Desktop.ini
+    *~
+
+    # Editors
+    *.swp
+    *.swo
+    .idea/
+    .vscode/
+
+  PHILOSOPHY:
+  The project .gitignore should handle project-specific artifacts (e.g.,
+  __pycache__ for Python, node_modules for Node.js). Your global gitignore
+  should handle YOUR personal tools (OS files, editor configs). Keep
+  these concerns separate.
+
+  Commands:
+    git config --global core.excludesFile <path>    Set global gitignore
+    git config --global core.excludesFile           Show current setting
+
+  TRY IT NOW:
+  > 1. Check if you have a global gitignore:
+  >      git config --global core.excludesFile
+  > 2. If not, create one:
+  >      touch ~/.gitignore_global
+  >      git config --global core.excludesFile ~/.gitignore_global
+  > 3. Add at least .DS_Store and *.swp to it
+  > 4. Verify:  cat ~/.gitignore_global
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Stop Tracking Without Deleting (git rm --cached)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+  A file was committed to the repository before it was added to
+  .gitignore. Now .gitignore has no effect on it because Git already
+  tracks it. Adding the pattern to .gitignore only prevents NEW files
+  matching that pattern from being tracked -- it does not remove files
+  that are already tracked.
+
+  THE SOLUTION:
+  git rm --cached removes a file from Git's index (staging area) WITHOUT
+  deleting it from your working directory. The file stays on disk but
+  Git stops tracking it.
+
+  Commands:
+    git rm --cached <file>        Stop tracking a single file
+    git rm --cached -r <dir>      Stop tracking a directory (recursive)
+    git rm <file>                 Remove from tracking AND delete from disk
+
+  IMPORTANT: The --cached flag is critical. Without it, git rm deletes
+  the file from your disk AND from tracking.
+
+  COMPLETE WORKFLOW TO FIX ACCIDENTALLY TRACKED FILES:
+
+    1. Add the pattern to .gitignore:
+         echo "__pycache__/" >> .gitignore
+
+    2. Remove from tracking (but keep on disk):
+         git rm --cached -r __pycache__/
+
+    3. Commit the change:
+         git commit -m "chore: stop tracking __pycache__"
+
+    4. Verify:
+         git status
+         ls __pycache__/    # Still exists on disk
+
+  THE NUCLEAR OPTION (remove all ignored files from tracking):
+  If many tracked files should be ignored, you can rebuild the index:
+
+    git rm -r --cached .
+    git add .
+    git commit -m "chore: remove all ignored files from tracking"
+
+  WARNING: This rewrites the entire index. It is safe but creates a
+  large commit. Use with caution on shared branches.
+
+  TRY IT NOW:
+  > 1. Create and commit a file that should be ignored:
+  >      mkdir -p __pycache__
+  >      echo "bytecode" > __pycache__/app.cpython-311.pyc
+  >      git add __pycache__/
+  >      git commit -m "oops: accidentally committed pycache"
+  > 2. Add to .gitignore:
+  >      echo "__pycache__/" >> .gitignore
+  > 3. Notice git status still does not show it as untracked
+  > 4. Remove from tracking:
+  >      git rm --cached -r __pycache__/
+  > 5. Commit:
+  >      git commit -m "chore: stop tracking __pycache__"
+  > 6. Verify the directory still exists:  ls __pycache__/
+  > 7. Reset:  git reset HEAD~2 && rm -rf __pycache__
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: The .gitkeep Convention
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+  Git does not track empty directories. If your project structure requires
+  an empty directory to exist (e.g., logs/, uploads/, tmp/), Git will not
+  preserve it. When someone clones the repo, those directories are missing
+  and the application may crash.
+
+  THE CONVENTION:
+  Place an empty file called .gitkeep inside the directory. This is NOT
+  a Git feature -- it is a widely adopted community convention. The file
+  has no special meaning to Git; it simply ensures the directory is not
+  empty and therefore gets tracked.
+
+    mkdir -p logs/
+    touch logs/.gitkeep
+    git add logs/.gitkeep
+    git commit -m "chore: add logs directory with .gitkeep"
+
+  ALTERNATIVE: .keep
+  Some projects use .keep instead of .gitkeep. Both are valid. The
+  important thing is consistency within your project.
+
+  ALTERNATIVE: Use a README:
+  Some teams prefer placing a small README in the directory explaining
+  its purpose:
+
+    echo "This directory stores uploaded files. It is gitignored except
+    for this README." > uploads/README.md
+
+  This is self-documenting and eliminates the "what is .gitkeep?" question.
+
+  COMBINING WITH .gitignore:
+  A common pattern is to ignore the directory's contents but keep the
+  directory itself:
+
+    # .gitignore
+    logs/*              # Ignore everything inside logs/
+    !logs/.gitkeep      # But keep the .gitkeep file
+
+  This ensures:
+    - The logs/ directory exists after cloning
+    - Actual log files are never committed
+    - The directory structure is preserved
+
+  TRY IT NOW:
+  > 1. Create an empty directory:
+  >      mkdir -p practice_files/uploads
+  > 2. Run:  git status
+  >    (Nothing new -- Git ignores empty directories)
+  > 3. Add a .gitkeep:
+  >      touch practice_files/uploads/.gitkeep
+  > 4. Run:  git status
+  >    (Now Git sees the directory via the .gitkeep file)
+  > 5. Clean up:  rm -rf practice_files/uploads
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Debugging .gitignore Rules
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Sometimes a file is ignored when you expect it to be tracked, or vice
+  versa. Git provides a tool to debug this.
+
+  Commands:
+    git check-ignore -v <file>     Show which rule is ignoring a file
+    git check-ignore -v *          Check all files in current directory
+    git status --ignored           Show ignored files in status output
+    git status --ignored=matching  Show only directly matching ignores
+
+  EXAMPLE OUTPUT:
+
+    $ git check-ignore -v debug.log
+    .gitignore:3:*.log    debug.log
+
+  This tells you:
+    - .gitignore is the file containing the rule
+    - Line 3 is where the rule is
+    - *.log is the pattern that matched
+    - debug.log is the file being checked
+
+  FORCE-ADDING IGNORED FILES:
+  If you need to track a file that matches a .gitignore pattern:
+
+    git add -f <file>              Force-add an ignored file
+
+  This overrides .gitignore for that specific file. Use sparingly -- it
+  is usually better to adjust your .gitignore patterns.
+
+  TRY IT NOW:
+  > 1. Create a test scenario:
+  >      echo "*.log" >> .gitignore
+  >      touch error.log
+  > 2. Run:  git check-ignore -v error.log
+  > 3. Observe the output showing which rule applies
+  > 4. Force-add it:  git add -f error.log
+  > 5. Clean up:  git restore --staged . && rm error.log
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: The __pycache__ Cleanup                     Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A junior developer accidentally committed Python bytecode files to the
+  TaskFlow repository. The __pycache__ directories and .pyc files are now
+  tracked by Git, cluttering diffs and bloating the repo. Your job is to
+  fix it properly.
+
+  GOAL:
+    Remove all __pycache__ directories and .pyc files from Git tracking
+    WITHOUT deleting them from the filesystem. Update .gitignore to prevent
+    this from happening again. Create a clean commit documenting the fix.
+
+  SETUP:
+    git checkout exercise/05-pycache-cleanup
+
+  SCENARIO:
+    After checking out the branch, you will find:
+      - __pycache__/ directories committed inside practice_files/webapp/
+      - Several .pyc files tracked by Git
+      - A .gitignore file that does NOT include Python bytecode patterns
+
+  STEPS:
+  > 1. Check out the exercise branch
+  > 2. List the tracked __pycache__ files:
+  >      git ls-files | grep __pycache__
+  > 3. Also check for .pyc files:
+  >      git ls-files "*.pyc"
+  > 4. Add proper patterns to .gitignore:
+  >      - __pycache__/
+  >      - *.pyc
+  >      - *.pyo
+  >      - *.pyd
+  > 5. Remove them from tracking (keep on disk):
+  >      git rm --cached -r __pycache__/
+  >      git rm --cached "*.pyc"
+  > 6. Stage the updated .gitignore:
+  >      git add .gitignore
+  > 7. Commit:
+  >      git commit -m "chore: remove tracked pycache and update gitignore"
+  > 8. Verify nothing is tracked:
+  >      git ls-files | grep -E "__pycache__|\.pyc$"
+  >    (Should produce no output)
+  > 9. Verify files still exist on disk:
+  >      ls practice_files/webapp/__pycache__/
+
+  HINT:
+    Remember that git rm --cached -r works recursively. You can also use
+    the "nuclear option" (git rm -r --cached . && git add .) to rebuild
+    the entire index, but targeted removal is better practice.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    In the Files panel, select tracked files that should be ignored, then
+    use the custom command feature (bound to ":") to run
+    "git rm --cached {{.SelectedFile.Name}}".
+
+  NEOVIM:
+    Use :Git rm --cached -r __pycache__/ in Fugitive, then :Git status
+    to verify the changes before committing with :Git commit.
+
+  RESET:
+    git checkout main && git branch -D exercise/05-pycache-solution 2>/dev/null
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. .gitignore patterns use glob syntax: *, **, ?, [abc]. A trailing
+     slash matches directories only. A leading ! negates a pattern.
+
+  2. .gitignore files can be nested in subdirectories and their patterns
+     apply relative to their location. Precedence goes from most specific
+     (closest to the file) to least specific (repo root, then global).
+
+  3. Your global gitignore (~/.gitignore_global) should handle OS and
+     editor files. The project .gitignore should handle project-specific
+     artifacts.
+
+  4. git rm --cached removes files from tracking WITHOUT deleting them
+     from disk. This is essential for fixing accidentally committed files.
+
+  5. .gitkeep is a community convention (not a Git feature) for tracking
+     otherwise-empty directories. Combine with .gitignore patterns like
+     "logs/*" and "!logs/.gitkeep" to preserve directory structure.
+
+  6. git check-ignore -v is your debugging tool when ignore rules behave
+     unexpectedly. It shows exactly which rule is matching which file.
+
+  7. Adding a pattern to .gitignore does NOT untrack files that are
+     already committed. You must explicitly git rm --cached them.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  FURTHER READING
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  - gitignore(5) manual page:
+      https://git-scm.com/docs/gitignore
+
+  - GitHub's gitignore templates:
+      https://github.com/github/gitignore
+
+  - Pro Git Book, Section 2.2 -- Ignoring Files:
+      https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_ignoring
+
+  - Atlassian Git Tutorial -- .gitignore:
+      https://www.atlassian.com/git/tutorials/saving-changes/gitignore
+
+==============================================================================
+  END OF LESSON 05
+==============================================================================

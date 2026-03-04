@@ -1,0 +1,480 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 11: Blame, Bisect, and Detective Work
+==============================================================================
+
+  Bugs happen. Code breaks. Someone changed something, somewhere, at some
+  point, and now things do not work. Git gives you two extraordinary tools
+  for detective work: "git blame" tells you WHO changed WHAT and WHEN.
+  "git bisect" performs a binary search across your commit history to find
+  the EXACT commit that introduced a bug.
+
+  Together, these tools let you move from "something is broken" to "this
+  specific commit by this specific person on this specific date introduced
+  this exact bug" -- in minutes, not hours.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Git Blame -- Who Changed What
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git blame annotates every line of a file with the commit that last
+  modified it, the author, and the date. It answers the question: "who
+  is responsible for this line of code?"
+
+  Commands:
+    git blame README.md
+      Show blame annotations for every line in README.md.
+      Output format: hash (author date line_number) content
+
+    git blame -L 10,20 README.md
+      Blame only lines 10 through 20. Useful for large files.
+
+    git blame -L 10,+5 README.md
+      Blame 5 lines starting from line 10.
+
+    git blame -L '/def calculate/,/^def/' practice_files/webapp/calculator.py
+      Blame a range defined by regex patterns (from one function
+      definition to the next).
+
+    git blame -w README.md
+      Ignore whitespace changes. Shows the last MEANINGFUL change
+      to each line, skipping reformatting commits.
+
+    git blame -M README.md
+      Detect lines that were moved within the file. Attributes the
+      blame to the original commit, not the move.
+
+    git blame -C README.md
+      Detect lines copied from other files. Goes even further than
+      -M by looking across file boundaries.
+
+    git blame --since="2025-01-01" README.md
+      Only show blame for changes made after a date. Older lines
+      show a "^" prefix to indicate they predate the cutoff.
+
+  Reading blame output:
+
+    7ef0c15 (Jonas Lewe 2025-03-01  1) # TaskFlow
+    93eb8be (Jonas Lewe 2025-03-01  2)
+    93eb8be (Jonas Lewe 2025-03-01  3) A modern task management API...
+
+  Each line shows: commit hash, author, date, line number, and content.
+  Lines modified in the same commit share the same hash.
+
+  TRY IT NOW:
+  > 1. Run: git blame README.md
+  >    Notice how different sections were added in different commits.
+  > 2. Run: git blame -L 1,10 README.md
+  >    Focus on just the first 10 lines.
+  > 3. Run: git blame practice_files/webapp/app.py
+  >    See who built the Flask application and when.
+  > 4. Run: git blame -w practice_files/webapp/app.py
+  >    Compare with and without -w. Do the results change?
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Digging Deeper with Blame
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Sometimes a line was last modified by a formatting commit, a rename,
+  or a simple variable change -- not the commit that introduced the
+  actual logic. You can dig deeper.
+
+  Commands:
+    git blame <hash>^ -- README.md
+      Blame the file as it was BEFORE commit <hash>. The ^ means
+      "parent of this commit". This lets you peel back layers.
+
+    git log -1 <hash>
+      Look at the full commit to understand the context of a change.
+
+    git show <hash>
+      Show the commit details and its full diff.
+
+    git log -p -S "some_function" -- path/to/file.py
+      Combine log pickaxe search with path filtering to trace a
+      function's entire history across commits.
+
+  Workflow for tracing a bug to its source:
+
+    1. git blame file.py         Find the commit that last touched the line.
+    2. git show <hash>           Read the full commit to understand it.
+    3. If it was just reformatting, dig deeper:
+       git blame <hash>^ -- file.py
+    4. Repeat until you find the commit that introduced the logic.
+
+  This iterative blame approach is sometimes called "blame surfing".
+  It is tedious for deep histories, which is where git bisect shines.
+
+  TRY IT NOW:
+  > 1. Check out the bisect-hunt branch:
+  >    git checkout exercise/bisect-hunt
+  > 2. Run: git blame practice_files/webapp/calculator.py
+  >    Find the line with "return sum(numbers) / len(numbers) + 1"
+  > 3. Note the commit hash for that line. Run: git show <hash>
+  >    You should see the commit "refactor: optimize calculation functions"
+  >    which introduced the +1 bug.
+  > 4. Go back to main when done: git checkout main
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Git Bisect -- Binary Search for Bugs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git bisect performs a binary search through your commit history to find
+  the first commit that introduced a bug. Instead of checking every commit
+  one by one (linear search), bisect cuts the search space in half each
+  step. For 1000 commits, that is ~10 steps instead of 1000.
+
+  The process:
+    1. Tell git the bug exists now (a "bad" commit).
+    2. Tell git a point in history where the bug did not exist ("good").
+    3. Git checks out the midpoint commit.
+    4. You test whether the bug exists at this commit.
+    5. Tell git "good" or "bad".
+    6. Repeat until git finds the first bad commit.
+
+  Commands:
+    git bisect start
+      Begin a bisect session.
+
+    git bisect bad
+      Mark the current commit as bad (the bug is present here).
+
+    git bisect bad <hash>
+      Mark a specific commit as bad (instead of current HEAD).
+
+    git bisect good <hash>
+      Mark a commit as good (the bug is NOT present here).
+
+    git bisect reset
+      End the bisect session and return to your original branch.
+
+  Example workflow:
+
+    $ git bisect start
+    $ git bisect bad                    # HEAD has the bug
+    $ git bisect good 16c1d53           # This old commit was fine
+    Bisecting: 5 revisions left to test after this (roughly 3 steps)
+    [abc1234] some commit message
+
+    # Git checks out a commit in the middle. Test it.
+    $ python -c "from practice_files.webapp.calculator import calculate_average; print(calculate_average([1,2,3,4,5]))"
+    # If result is 3.0 -> good. If 4.0 -> bad.
+
+    $ git bisect good                   # or: git bisect bad
+    # Git checks out the next midpoint. Repeat.
+
+    # Eventually:
+    abc1234 is the first bad commit
+    commit abc1234
+    Author: Jonas Lewe
+    Date: ...
+        refactor: optimize calculation functions
+
+    $ git bisect reset                  # Clean up
+
+  TRY IT NOW:
+  > 1. Switch to the bisect-hunt branch:
+  >    git checkout exercise/bisect-hunt
+  > 2. Start a bisect session:
+  >    git bisect start
+  > 3. Mark the current HEAD as bad:
+  >    git bisect bad
+  > 4. Mark the initial calculator commit as good:
+  >    git bisect good 16c1d53
+  > 5. At each step, test calculate_average:
+  >    python3 -c "
+  >      import sys; sys.path.insert(0, 'practice_files');
+  >      from webapp.calculator import calculate_average;
+  >      result = calculate_average([1,2,3,4,5]);
+  >      print(f'Result: {result}');
+  >      print('GOOD' if result == 3.0 else 'BAD')
+  >    "
+  > 6. Based on the output, run "git bisect good" or "git bisect bad".
+  > 7. Repeat until git identifies the first bad commit.
+  > 8. Run "git bisect reset" to clean up.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Automated Bisect with "git bisect run"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Manual bisect works, but you have to test each commit yourself. If you
+  have a script or test that can automatically detect the bug, "git bisect
+  run" does everything for you.
+
+  The script must:
+    - Exit with code 0 if the commit is GOOD (no bug).
+    - Exit with code 1 (or 2-127, except 125) if the commit is BAD.
+    - Exit with code 125 to SKIP the commit (untestable, e.g., broken build).
+
+  Commands:
+    git bisect start
+    git bisect bad HEAD
+    git bisect good <known-good-hash>
+    git bisect run <script>
+      Run the script at each step automatically.
+
+    git bisect run bash -c 'python test.py'
+      Inline command instead of a script file.
+
+    git bisect log
+      Show the bisect log so far (useful for debugging the process).
+
+    git bisect visualize
+      Open gitk (or log) showing remaining commits to test.
+
+  This repository includes a test script designed for bisect:
+
+    practice_files/webapp/tests/bisect_test.sh
+
+  This script:
+    1. Imports calculate_average from the calculator module.
+    2. Calls it with [1, 2, 3, 4, 5].
+    3. Asserts the result equals 3.0.
+    4. Exits 0 on success, non-zero on failure.
+
+  The script is available on the exercise/bisect-hunt branch. It was
+  added in the most recent commit on that branch, so it exists at HEAD.
+  During bisect, older commits will not have this script in the tree,
+  but because the script uses the working directory structure and Python
+  imports, it will still work as long as the calculator module exists.
+
+  TRY IT NOW:
+  > 1. Switch to the bisect-hunt branch:
+  >    git checkout exercise/bisect-hunt
+  > 2. First, verify the test script fails on the current HEAD:
+  >    bash practice_files/webapp/tests/bisect_test.sh
+  >    (It should fail because the bug is present.)
+  > 3. Now run an automated bisect:
+  >    git bisect start
+  >    git bisect bad HEAD
+  >    git bisect good 16c1d53
+  >    git bisect run bash practice_files/webapp/tests/bisect_test.sh
+  > 4. Watch git automatically test commits and narrow down.
+  > 5. Git will report the first bad commit. It should be:
+  >    3d99cc8 refactor: optimize calculation functions
+  > 6. Run: git bisect reset
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Bisect Tips and Edge Cases
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Practical advice for real-world bisecting:
+
+  Choosing good and bad commits:
+    - "bad" is usually HEAD or the branch tip where you see the bug.
+    - "good" should be a commit where you are CONFIDENT the bug did not
+      exist. A release tag is a great choice: git bisect good v0.1.0
+    - The wider the range, the more steps needed, but bisect is
+      logarithmic -- even 1000 commits takes only ~10 steps.
+
+  Handling untestable commits:
+    - Some commits may not compile or may be broken for unrelated reasons.
+    - Use "git bisect skip" to skip the current commit.
+    - In automated mode, exit code 125 means "skip".
+
+  Bisect with merge commits:
+    - Bisect works fine with merge commits. Git handles the DAG correctly.
+    - However, merge commits can make the search space less predictable.
+
+  Using terms other than good/bad:
+    git bisect start --term-old=fast --term-new=slow
+      Useful when hunting for performance regressions, not bugs.
+      Then use "git bisect fast" and "git bisect slow".
+
+  Commands:
+    git bisect skip
+      Skip the current commit (cannot test it).
+
+    git bisect start --term-old=working --term-new=broken
+      Custom terminology for clarity.
+
+    git bisect log > bisect.log
+      Save the bisect session for replay or sharing.
+
+    git bisect replay bisect.log
+      Replay a saved bisect session.
+
+  Remember: always run "git bisect reset" when you are done. If you
+  forget, you will be stuck in a detached HEAD state at whatever commit
+  bisect last checked out.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. CHALLENGE: Hunt the Bug with Bisect              Difficulty: ***
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Use git bisect to find the exact commit that broke the
+    calculate_average() function on the exercise/bisect-hunt branch.
+
+    The bug: calculate_average([1, 2, 3, 4, 5]) should return 3.0
+    but instead returns 4.0. Someone added "+ 1" to the return value
+    during a refactoring commit.
+
+  SETUP:
+    git checkout exercise/bisect-hunt
+
+  PART A -- Manual bisect:
+    1. Start a bisect session.
+    2. Mark HEAD as bad.
+    3. Mark commit 16c1d53 (feat: add calculator module with tests) as good.
+    4. At each step, test the function manually:
+       python3 -c "
+         import sys; sys.path.insert(0, 'practice_files');
+         from webapp.calculator import calculate_average;
+         r = calculate_average([1,2,3,4,5]);
+         exit(0 if r == 3.0 else 1)
+       "
+       Then run "git bisect good" or "git bisect bad" based on exit code.
+    5. Identify the first bad commit.
+    6. Reset with "git bisect reset".
+
+  PART B -- Automated bisect:
+    1. Start a fresh bisect session.
+    2. Mark HEAD as bad and 16c1d53 as good.
+    3. Run: git bisect run bash practice_files/webapp/tests/bisect_test.sh
+    4. Confirm the result matches Part A.
+    5. Reset with "git bisect reset".
+
+  EXPECTED RESULT:
+    The first bad commit should be:
+      3d99cc8 refactor: optimize calculation functions
+    which added "+ 1" to the return value of calculate_average().
+
+  HINT:
+    If "git bisect run" fails because the test script is not found at
+    older commits, copy the script to /tmp/bisect_test.sh before starting
+    and use that path instead:
+      cp practice_files/webapp/tests/bisect_test.sh /tmp/bisect_test.sh
+      git bisect run bash /tmp/bisect_test.sh
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    Lazygit does not have built-in bisect support. Use the terminal
+    for bisect operations. You can press "w" to open a terminal panel
+    within lazygit.
+
+  NEOVIM:
+    With fugitive: :Git bisect start, :Git bisect bad, etc.
+    However, terminal-based bisect is usually more practical since
+    you need to test at each step.
+
+  RESET:
+    If you get stuck in a bisect session:
+      git bisect reset
+    If your branch state is wrong:
+      git checkout exercise/bisect-hunt
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Combining Blame and Bisect
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  In practice, blame and bisect complement each other:
+
+  Scenario 1 -- You know the broken line:
+    Use "git blame" to find the commit that last changed it.
+    Quick, surgical, done in seconds.
+
+  Scenario 2 -- You know the symptom but not the cause:
+    Use "git bisect" to find the commit that introduced the behavior.
+    Methodical, automated, works even when you have no idea where
+    the bug lives in the codebase.
+
+  Scenario 3 -- Combined approach:
+    1. git bisect to find the bad commit.
+    2. git show <bad-commit> to see what changed.
+    3. git blame <file> to understand the surrounding code history.
+    4. git log -p -S "function_name" to trace the full history of
+       the affected function.
+
+  A typical debugging workflow in a large codebase:
+
+    1. Reproduce the bug and write a test that catches it.
+    2. Use "git bisect run" with that test to find the breaking commit.
+    3. Use "git show" to read the commit diff.
+    4. Use "git blame" on the affected file to understand context.
+    5. Fix the bug, referencing the original commit in your fix message:
+       "fix: correct calculate_average off-by-one (introduced in 3d99cc8)"
+
+  This gives your team full traceability: the fix commit points back to
+  the breaking commit, which points back to the original implementation.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Other Detective Tools
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A few more commands that help with code archaeology:
+
+  Commands:
+    git log -p -- path/to/file
+      Full patch history of a specific file. Shows every change ever
+      made to it, in reverse chronological order.
+
+    git log --all --full-history -- path/to/deleted_file.py
+      Find commits that touched a file that has since been deleted.
+      Without --full-history, simplified history may hide it.
+
+    git diff <hash1>..<hash2> -- path/to/file
+      Compare a specific file between two commits.
+
+    git shortlog -sn
+      Summary: number of commits per author, sorted by count.
+      Great for understanding who has contributed the most.
+
+    git shortlog -sn --no-merges
+      Same but excluding merge commits for a truer picture.
+
+    git log --diff-filter=D --name-only --pretty=format:""
+      Find all deleted files across history.
+
+    git log --diff-filter=A --name-only --oneline
+      Find when files were first added.
+
+  TRY IT NOW:
+  > 1. Run: git shortlog -sn
+  >    See the commit count by author.
+  > 2. Run: git log --diff-filter=A --name-only --oneline | head -30
+  >    See when files were first added to the repo.
+  > 3. Run: git log -p -- practice_files/webapp/app.py | head -60
+  >    Read through the patch history of the main app file.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git blame shows who last modified each line of a file. Use -L for
+     line ranges, -w to ignore whitespace, and -C to detect copies.
+
+  2. Blame surfing (git blame <hash>^ -- file) lets you peel back layers
+     to find the original author of logic, not just the last formatter.
+
+  3. git bisect performs a binary search to find the first bad commit.
+     It is logarithmic: 1000 commits = ~10 steps.
+
+  4. git bisect run automates the process with a test script. The script
+     must exit 0 for good, non-zero for bad, and 125 for skip.
+
+  5. Write a failing test FIRST, then use bisect run. This is the fastest
+     and most reliable way to find regressions.
+
+  6. Always run "git bisect reset" when done to leave the detached HEAD
+     state and return to your branch.
+
+  7. Combine blame and bisect: bisect finds the commit, blame gives
+     context, and log -p traces the full history.
+
+  8. Reference the breaking commit hash in your fix message for
+     traceability.
+
+
+==============================================================================
+  END OF LESSON 11
+==============================================================================

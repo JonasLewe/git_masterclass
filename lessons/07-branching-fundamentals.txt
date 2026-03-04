@@ -1,0 +1,348 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 07: Branching Fundamentals
+==============================================================================
+
+  Branching is Git's killer feature. Unlike older version control systems that
+  copy entire directory trees, Git branches are incredibly lightweight --
+  they're just pointers. Creating a branch takes microseconds, uses almost
+  zero disk space, and is something you should do dozens of times a day.
+
+  In this lesson, you will learn what branches really are under the hood,
+  how to create and manage them, and how to navigate between them. We will
+  explore the real branches that already exist in this TaskFlow repository.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: What Is a Branch, Really?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A branch in Git is nothing more than a 40-character SHA-1 reference stored
+  in a tiny file. That's it. No copies of your project, no duplicated files.
+  Just a pointer to a specific commit.
+
+  When you hear "branch," think "movable label stuck on a commit."
+
+  Here's what it looks like on disk:
+
+    .git/refs/heads/
+    ├── main                    (contains: 7ef0c151...)
+    ├── feature/user-auth       (contains: d2ddc72...)
+    ├── feature/api-endpoints   (contains: 2d9a119...)
+    └── feature/database        (contains: b690978...)
+
+  Each of those files is literally a single line of text -- a 40-byte SHA-1
+  hash pointing to the tip commit of that branch.
+
+  How branches relate to commits (ASCII diagram):
+
+         A---B---C  main
+              \
+               D---E  feature/user-auth
+
+  In this diagram:
+  - "main" is a pointer to commit C
+  - "feature/user-auth" is a pointer to commit E
+  - The commits themselves form a linked list via parent references
+  - Creating the branch just created a new pointer -- no files were copied
+
+  THE HEAD POINTER:
+
+  There is one special pointer called HEAD. It tells Git which branch you
+  are currently "on." HEAD usually points to a branch name (not directly
+  to a commit).
+
+    HEAD --> main --> 7ef0c15
+
+  When you make a new commit, the branch that HEAD points to moves forward
+  automatically. HEAD itself stays pointing at the branch name.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Creating and Switching Branches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE MODERN WAY (Git 2.23+):
+
+  Commands:
+    git branch <name>           Create a new branch (stay where you are)
+    git switch <name>           Switch to an existing branch
+    git switch -c <name>        Create AND switch to a new branch
+
+  THE CLASSIC WAY (still works, still common):
+
+  Commands:
+    git checkout <name>         Switch to an existing branch
+    git checkout -b <name>      Create AND switch to a new branch
+
+  WHY DID GIT ADD "switch"?
+
+  The old "git checkout" command was overloaded -- it did too many things:
+    - Switch branches          (git checkout main)
+    - Create branches          (git checkout -b new-feature)
+    - Restore files            (git checkout -- file.txt)
+    - Detach HEAD              (git checkout abc1234)
+
+  Git 2.23 split this into two clearer commands:
+    - git switch   --> for switching/creating branches
+    - git restore  --> for restoring files
+
+  Both the old and new ways work. Most tutorials and Stack Overflow answers
+  still use "checkout," so you need to know both. Prefer "switch" in new
+  workflows -- it's harder to accidentally do the wrong thing.
+
+  WHAT HAPPENS WHEN YOU SWITCH:
+
+    1. Git updates the working directory to match the target branch's commit
+    2. Git updates HEAD to point to the new branch
+    3. Git updates the staging area (index) to match
+
+  If you have uncommitted changes that would conflict with the switch, Git
+  will refuse and tell you to commit or stash first. (We cover stashing in
+  a later lesson.)
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Listing, Renaming, and Deleting Branches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  LISTING BRANCHES:
+
+  Commands:
+    git branch                  List local branches (* marks current)
+    git branch -v               List with last commit message
+    git branch -vv              List with upstream tracking info
+    git branch --merged         List branches merged into current branch
+    git branch --no-merged      List branches NOT yet merged
+
+  Example output of "git branch -v":
+
+    * main                  7ef0c15 Add .editorconfig for consistent formatting
+      feature/user-auth     d2ddc72 feat: add authentication tests
+      feature/api-endpoints 2d9a119 feat: add rate limit and max content length
+      feature/database      b690978 feat: add database pool configuration
+
+  The asterisk (*) shows your current branch.
+
+  RENAMING BRANCHES:
+
+  Commands:
+    git branch -m <old> <new>   Rename a branch
+    git branch -m <new>         Rename the CURRENT branch
+
+  Example:
+    git branch -m feature/auth feature/authentication
+
+  DELETING BRANCHES:
+
+  Commands:
+    git branch -d <name>        Delete a branch (safe -- checks if merged)
+    git branch -D <name>        Force delete (even if unmerged -- careful!)
+
+  The lowercase -d is a safety net. Git will refuse to delete a branch that
+  has commits not reachable from any other branch. The uppercase -D overrides
+  this protection.
+
+  When should you delete branches?
+  - After merging a feature branch into main
+  - When abandoning an experiment
+  - During cleanup of stale branches
+
+  Deleting a branch does NOT delete the commits. They still exist in the
+  object database (and can be recovered via the reflog for ~30 days).
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Visualizing Branch History
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The single most useful Git command for understanding branches:
+
+  Commands:
+    git log --oneline --graph --all --decorate
+
+  This shows ALL branches as an ASCII art graph. Let's break down the flags:
+
+    --oneline     One commit per line (short SHA + message)
+    --graph       Draw ASCII branch/merge lines
+    --all         Show ALL branches, not just the current one
+    --decorate    Show branch names and tags next to commits
+
+  Example output from THIS repository:
+
+    * d2ddc72 (feature/user-auth) feat: add authentication tests
+    * 9b191ea feat: add user authentication module
+    | * 2d9a119 (feature/api-endpoints) feat: add rate limit and max content...
+    | * 4f3558c feat: add batch API endpoints
+    |/
+    | * 60b3d40 (exercise/conflict-resolution) feat: add progress tracking
+    |/
+    | * 5edbc0d (exercise/conflict-resolution-theirs) feat: add status workflow
+    |/
+    * 7ef0c15 (HEAD -> main) Add .editorconfig for consistent formatting
+    * 93eb8be Add project structure to README
+    * 10f2162 Add shared test fixtures in conftest.py
+
+  READING THE GRAPH:
+
+    *           = a commit
+    |           = a line of history continuing
+    | * ... |/  = a branch diverging from and rejoining the main line
+    \  /        = lines connecting branches to their fork points
+
+  PRO TIP: Create a Git alias for this command since you will use it often:
+
+    git config --global alias.lg "log --oneline --graph --all --decorate"
+
+  Now you can just type:
+    git lg
+
+  OTHER USEFUL LOG VARIATIONS:
+
+  Commands:
+    git log --oneline main..feature/user-auth    Commits on user-auth not on main
+    git log --oneline feature/user-auth..main    Commits on main not on user-auth
+    git log --oneline --left-right main...feat   Show which side each commit is on
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Understanding Branch Divergence
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Branches diverge when both the base branch and the feature branch have
+  new commits since they split:
+
+  NO DIVERGENCE (feature is ahead of main, main hasn't moved):
+
+         A---B---C  main
+                  \
+                   D---E  feature/user-auth
+
+    "feature/user-auth" is 2 commits AHEAD of main, 0 behind.
+    This is the simplest case -- a fast-forward merge is possible.
+
+  DIVERGENCE (both branches have new commits):
+
+         A---B---C---F---G  main
+                  \
+                   D---E  feature/old
+
+    "feature/old" is 2 ahead, 2 behind. A three-way merge is needed.
+
+  You can check divergence with:
+
+  Commands:
+    git log --oneline main..feature/user-auth    How far ahead the feature is
+    git log --oneline feature/user-auth..main    How far behind the feature is
+    git rev-list --count --left-right main...feature/user-auth
+                                                 Counts in both directions
+
+  In this repository, all feature branches fork from the same point (main
+  at commit 7ef0c15), and main has not moved since. So right now, none of
+  them have diverged -- they are simply ahead. This will change once you
+  start merging branches in Lesson 08.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TRY IT NOW: Explore the Branches in This Repository
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This repository comes with many pre-made branches for you to explore.
+  Let's use the commands from this lesson to investigate them.
+
+  > 1. List all local branches with their latest commits:
+  >      git branch -v
+  >
+  > 2. Visualize the full branch history as a graph:
+  >      git log --oneline --graph --all --decorate
+  >
+  > 3. See what's on the feature/user-auth branch that isn't on main:
+  >      git log --oneline main..feature/user-auth
+  >
+  >    You should see 2 commits:
+  >      d2ddc72 feat: add authentication tests
+  >      9b191ea feat: add user authentication module
+  >
+  > 4. Switch to the feature/user-auth branch and look around:
+  >      git switch feature/user-auth
+  >      ls practice_files/webapp/
+  >      git log --oneline -5
+  >
+  > 5. Switch back to main:
+  >      git switch main
+  >
+  > 6. Check the actual pointer file on disk (peek behind the curtain!):
+  >      cat .git/refs/heads/main
+  >
+  >    You should see: 7ef0c1518641e9f4ca17bfafb0ee527d1f1074fb
+  >    That's the full 40-character SHA-1 hash of the commit that "main"
+  >    points to. That tiny file IS the branch.
+  >
+  > 7. Check where HEAD is pointing:
+  >      cat .git/HEAD
+  >
+  >    You should see: ref: refs/heads/main
+  >    HEAD points to the branch name, not directly to a commit.
+  >
+  > 8. Create a temporary branch, verify it, then delete it:
+  >      git branch my-experiment
+  >      git branch -v
+  >      cat .git/refs/heads/my-experiment
+  >      git branch -d my-experiment
+  >
+  > 9. Set up the handy alias for graph viewing:
+  >      git config --global alias.lg "log --oneline --graph --all --decorate"
+  >      git lg
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: Branch Detective                            Difficulty: *
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL: Answer these questions about the branches in this repository using
+        only Git commands (no peeking at the answers below!).
+
+  QUESTIONS:
+    a) How many local branches exist in this repo?
+    b) Which branch has the most commits ahead of main?
+    c) Do any two branches modify the same file? (Hint: use git diff --name-only)
+    d) What is the full 40-character SHA of the commit that feature/database
+       points to?
+
+  SETUP: Make sure you are on the main branch:
+    git switch main
+
+  HINT: Use "git branch -v" to see all branches. Use "git log --oneline
+        main..<branch>" to count commits ahead. Use "git diff --name-only
+        main..<branch>" to see changed files.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT: Press 'b' to open the branches panel. You can see all branches,
+           their latest commits, and navigate between them with arrow keys.
+           Press Enter on a branch to check it out.
+
+  NEOVIM: With the Fugitive plugin, use :Git branch -v to list branches.
+          With Telescope, use :Telescope git_branches to fuzzy-search and
+          switch branches interactively.
+
+  RESET: This challenge is read-only -- no reset needed.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. A branch is just a 40-byte SHA pointer stored in .git/refs/heads/.
+     Creating one is nearly free -- do it often.
+
+  2. HEAD tells Git which branch you're on. It usually points to a branch
+     name, which in turn points to a commit.
+
+  3. Use "git switch" (modern) or "git checkout" (classic) to move between
+     branches. Know both -- you will encounter both in the wild.
+
+  4. "git log --oneline --graph --all --decorate" is your best friend for
+     understanding branch topology. Alias it to "git lg".
+
+  5. Delete branches freely after merging -- the commits are not lost.
+     Use -d (safe) over -D (force) unless you know what you're doing.
+
+  6. Branches diverge when both sides get new commits. The two-dot (..)
+     and three-dot (...) log syntax helps you understand the divergence.
+
+  In the next lesson, we will use these branches for real -- merging them
+  back together with different strategies. The feature/user-auth branch
+  will give us a clean fast-forward, while feature/api-endpoints will
+  require a three-way merge. See you in Lesson 08!

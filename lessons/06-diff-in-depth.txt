@@ -1,0 +1,448 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 06: Diff in Depth
+==============================================================================
+
+  "git diff" is how you see what actually changed. It is arguably the most
+  important read-only command in Git, yet most developers only use its
+  most basic form. Understanding diff deeply means you can always answer
+  the question: "What changed, where, and between what?"
+
+  This lesson covers every major variant of git diff, teaches you to read
+  unified diff format fluently, and introduces formatting options that
+  make diffs dramatically easier to parse.
+
+  PRE-REQUISITES:
+    - Lessons 01-05 completed
+    - Familiarity with staging area concepts (Lesson 04)
+
+  REPO CONTEXT:
+    The TaskFlow app has 37 commits on main, plus branches like
+    feature/user-auth and feature/api-endpoints. You will compare
+    changes across files, commits, and branches.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: The Three Comparison Targets
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git has three "copies" of every tracked file at any given moment:
+
+    Working Directory  -->  git add  -->  Staging Area  -->  git commit  -->  HEAD
+
+  "git diff" compares between these three locations. The variant you use
+  determines WHICH two locations are being compared.
+
+  COMPARISON 1: Working Directory vs. Staging Area
+
+    Command:   git diff
+    Question:  "What have I changed but NOT yet staged?"
+
+    This is the default. It shows unstaged changes. If you have staged
+    everything, this produces no output.
+
+  COMPARISON 2: Staging Area vs. Last Commit
+
+    Command:   git diff --staged     (synonym: git diff --cached)
+    Question:  "What have I staged that will go into the next commit?"
+
+    This is exactly what "git commit" will record.
+
+  COMPARISON 3: Working Directory vs. Last Commit
+
+    Command:   git diff HEAD
+    Question:  "What has changed since the last commit (staged or not)?"
+
+    This combines both staged and unstaged changes into one view.
+
+  SUMMARY TABLE:
+
+    Command             Compares
+    -------             --------
+    git diff            Working dir  vs.  Staging area
+    git diff --staged   Staging area vs.  HEAD
+    git diff HEAD       Working dir  vs.  HEAD
+
+  TRY IT NOW:
+  > 1. Start clean:  git checkout main
+  > 2. Edit a file:  echo "# change 1" >> practice_files/webapp/app.py
+  > 3. Run:  git diff               (shows the unstaged change)
+  > 4. Stage:  git add practice_files/webapp/app.py
+  > 5. Run:  git diff               (empty -- nothing unstaged)
+  > 6. Run:  git diff --staged      (shows the staged change)
+  > 7. Edit again:  echo "# change 2" >> practice_files/webapp/app.py
+  > 8. Run:  git diff               (only change 2 -- unstaged)
+  > 9. Run:  git diff --staged      (only change 1 -- staged)
+  > 10. Run: git diff HEAD          (BOTH changes combined)
+  > 11. Reset:  git restore --staged . && git restore .
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Comparing Commits and Branches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Beyond the three-way comparison, you can diff any two commits, tags,
+  or branches.
+
+  COMPARING COMMITS:
+
+    git diff <commit>                  Working dir vs. that commit
+    git diff <commit1> <commit2>       Between two specific commits
+    git diff HEAD~3 HEAD               Last 3 commits of changes
+    git diff abc1234 def5678           Between two commit hashes
+
+  LIMITING TO SPECIFIC FILES:
+
+    git diff HEAD -- app.py            Changes to app.py since last commit
+    git diff HEAD~5 -- app.py          Changes to app.py in last 5 commits
+
+  The "--" separator tells Git that everything after it is a file path,
+  preventing ambiguity if a branch and file share the same name.
+
+  COMPARING BRANCHES -- TWO-DOT (..):
+
+    git diff main..feature/user-auth
+
+    Direct comparison between the tips of both branches. Shows ALL
+    differences, including new commits on main since the branches diverged.
+
+  COMPARING BRANCHES -- THREE-DOT (...):
+
+    git diff main...feature/user-auth
+
+    Shows ONLY the changes made on feature/user-auth since it diverged
+    from main. New commits on main are excluded. This is what you see in
+    a pull request diff and is usually what you want for code review.
+
+  THE DIFFERENCE MATTERS:
+  If main has had 10 new commits since the branch point, two-dot includes
+  all of them (shown in reverse), which mixes feature changes with
+  unrelated main changes. Three-dot isolates just the feature work.
+
+  Commands:
+    git diff main..feature-branch          Full diff between branch tips
+    git diff main...feature-branch         Changes since branch diverged
+    git diff origin/main..HEAD             Local commits not yet pushed
+
+  TRY IT NOW:
+  > 1. View recent commits:  git log --oneline -5
+  > 2. Compare last two commits:  git diff HEAD~1 HEAD
+  > 3. Compare branches (two-dot):  git diff main..feature/user-auth
+  > 4. Compare branches (three-dot):  git diff main...feature/user-auth
+  > 5. Limit to one file:  git diff HEAD~3 HEAD -- practice_files/webapp/app.py
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Reading Unified Diff Format
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Understanding diff output is a core skill. Here is a sample:
+
+    diff --git a/app.py b/app.py
+    index 3a4c5d6..7b8c9d0 100644
+    --- a/app.py
+    +++ b/app.py
+    @@ -10,7 +10,9 @@ from flask import Flask
+     app = Flask(__name__)
+
+    -@app.route("/old")
+    -def old_endpoint():
+    -    return "old response"
+    +@app.route("/new")
+    +def new_endpoint():
+    +    return jsonify({"status": "ok"})
+    +
+    +@app.route("/health")
+    +def health():
+    +    return jsonify({"healthy": True})
+
+  BREAKDOWN:
+
+    diff --git a/app.py b/app.py       File header: "a/" old, "b/" new
+    index 3a4c5d6..7b8c9d0 100644      Blob hashes and permissions
+    --- a/app.py  /  +++ b/app.py      Old file (---) vs. new file (+++)
+
+    @@ -10,7 +10,9 @@ from flask ...    HUNK HEADER:
+      -10,7 = Old file: starting at line 10, showing 7 lines
+      +10,9 = New file: starting at line 10, showing 9 lines
+      "from flask ..." = context (nearest function/class)
+
+    Lines starting with:
+      " " (space)   Context lines (unchanged)
+      "-"           Removed from the old version
+      "+"           Added in the new version
+
+  HUNK HEADER MATH:
+  If a hunk shows @@ -20,6 +20,8 @@, then 8 - 6 = 2 net lines added.
+
+  TRY IT NOW:
+  > 1. Make changes to practice_files/webapp/app.py
+  > 2. Run:  git diff
+  > 3. Identify: the file header, the hunk header, context lines,
+  >    added lines (+), and removed lines (-)
+  > 4. Reset:  git restore .
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Formatting Options
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Default diff output is line-based, which can be noisy. These options
+  make diffs dramatically more readable.
+
+  --stat (SUMMARY VIEW):
+
+    git diff --stat
+
+      app.py              | 15 ++++++----
+      config.py           |  3 ++-
+      tests/test_app.py   | 42 ++++++++++++++++++++++++++
+      3 files changed, 48 insertions(+), 12 deletions(-)
+
+  --name-only / --name-status:
+
+    git diff --name-only       File names only
+    git diff --name-status     File names with status letter (A/M/D/R/C)
+
+  --word-diff (WORD-LEVEL CHANGES):
+
+    git diff --word-diff
+
+    Shows the specific words that changed instead of entire lines:
+      return [-"old response"-]{+"new response"+}
+
+  --color-words (CLEANER WORD DIFF):
+
+    git diff --color-words
+
+    Same idea but uses only terminal colors (red=removed, green=added),
+    no brackets. The cleanest output for prose and small edits.
+
+  --diff-filter (FILTER BY CHANGE TYPE):
+
+    git diff --diff-filter=A     Show only Added files
+    git diff --diff-filter=M     Show only Modified files
+    git diff --diff-filter=D     Show only Deleted files
+
+  COMBINING OPTIONS:
+
+    git diff --stat HEAD~5 HEAD              Summary of last 5 commits
+    git diff --color-words HEAD~1 HEAD       Word-level last commit
+    git diff --name-status main..feature/user-auth   Files on branch
+
+  Commands:
+    git diff --stat                Summary with bar graph
+    git diff --shortstat           Just the totals
+    git diff --name-only           File names only
+    git diff --name-status         File names with status letters
+    git diff --word-diff           Word-level diff with markers
+    git diff --color-words         Word-level diff with colors only
+    git diff --diff-filter=<X>     Filter by change type
+
+  TRY IT NOW:
+  > 1. Summary of last 5 commits:  git diff --stat HEAD~5 HEAD
+  > 2. Word-level last commit:  git diff --color-words HEAD~1 HEAD
+  > 3. Files on a branch:  git diff --name-status main..feature/user-auth
+  > 4. Edit one word in a file, then:  git diff --color-words
+  >    Notice how much cleaner it is than default output.
+  > 5. Reset:  git restore .
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Useful Diff Recipes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  SEE WHAT YOU ARE ABOUT TO PUSH:
+
+    git diff origin/main..HEAD
+
+  SEE WHAT A SINGLE COMMIT CHANGED:
+
+    git diff <commit>~1 <commit>
+    git show <commit>                  (alternative with more detail)
+
+  SEE HOW A FILE EVOLVED:
+
+    git diff HEAD~10 HEAD -- app.py
+
+  IGNORE WHITESPACE:
+
+    git diff -w                        Ignore ALL whitespace
+    git diff --ignore-blank-lines      Ignore blank line changes
+
+    Invaluable when reviewing code after reformatting.
+
+  GENERATE / APPLY A PATCH FILE:
+
+    git diff > my-changes.patch        Save diff to a file
+    git apply my-changes.patch         Apply it elsewhere
+
+  VISUAL DIFF TOOLS:
+
+    git difftool                       Open in configured visual tool
+
+    Configure with:
+      git config --global diff.tool nvimdiff
+
+  LAZYGIT:
+    Diffs show automatically as you navigate. In the Files panel, select
+    a file to see its diff. In Commits, select a commit. In Branches,
+    press "d" to diff against your current branch.
+
+  NEOVIM (with Fugitive):
+    :Gdiffsplit           Side-by-side diff vs. index
+    :Gdiffsplit main      Diff against the main branch
+    :Git diff --staged    Staged diff in a buffer
+
+  TRY IT NOW:
+  > 1. Check unpushed changes:  git diff origin/main..HEAD
+  > 2. Add trailing spaces to a line in any file
+  > 3. Run:  git diff       (shows whitespace change)
+  > 4. Run:  git diff -w    (hides whitespace change)
+  > 5. Reset:  git restore .
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. CHALLENGE: The Diff Detective                          Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You are given diff output and must answer questions about what changed
+  WITHOUT looking at the actual files. This tests your ability to read
+  unified diff format quickly and accurately.
+
+  GOAL:
+    Read diff output and correctly determine: how many files changed,
+    how many lines were added/removed, what the purpose of the change
+    was, and what specific lines look like after the diff is applied.
+
+  SETUP:
+    git checkout exercise/06-diff-detective
+
+  SCENARIO:
+    The exercise branch contains a script that generates diffs and asks
+    you questions:
+      1. How many files were changed?
+      2. How many lines were added vs. removed?
+      3. What was the purpose of the change? (bug fix, feature, refactor)
+      4. What would a specific line look like AFTER the diff is applied?
+      5. Which function or class was modified?
+
+  STEPS:
+  > 1. Check out the exercise branch
+  > 2. Run:  bash scripts/diff_detective.sh
+  > 3. Answer the questions for each diff shown
+
+  MANUAL PRACTICE (no exercise branch needed):
+  > 1. Run:  git log --oneline -10
+  > 2. Pick two commits 3-5 apart
+  > 3. Run:  git diff <older> <newer> --stat
+  > 4. Predict how many lines changed in each file
+  > 5. Run:  git diff <older> <newer>
+  > 6. For each hunk, predict what line number the change starts at
+  >    and what the final version looks like
+  > 7. Verify by checking out the newer commit
+
+  HINT:
+    Focus on hunk headers (@@ -L,S +L,S @@). The math is simple:
+    new_lines - old_lines = net lines added.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    Navigate to Commits, browse with arrow keys. The diff panel updates
+    automatically. Practice reading the diff before viewing the file.
+
+  NEOVIM:
+    :Git log --oneline -10, then :Git diff <c1> <c2> for a syntax-
+    highlighted diff buffer.
+
+  RESET:
+    git checkout main
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: The Branch Comparison Report                Difficulty: ***
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Use diff techniques to prepare a full summary of what the
+    feature/user-auth branch changed compared to main, including
+    file-level statistics and word-level analysis of key modifications.
+
+  SETUP:
+    No special branch needed -- work from main.
+
+  STEPS:
+  > 1. High-level view:
+  >      git diff --stat main...feature/user-auth
+  > 2. File status list:
+  >      git diff --name-status main...feature/user-auth
+  > 3. Word-level detail for each file:
+  >      git diff --color-words main...feature/user-auth -- <file>
+  > 4. Answer these questions:
+  >    - How many files were added, modified, or deleted?
+  >    - What is the total line count change?
+  >    - What is the main purpose of this feature branch?
+  >    - Are there any files that seem unrelated to user auth?
+  > 5. Compare two-dot vs. three-dot:
+  >      git diff --stat main..feature/user-auth
+  >      git diff --stat main...feature/user-auth
+  >    Explain why the outputs differ.
+
+  HINT:
+    Three-dot (...) shows what the branch changed since diverging.
+    Two-dot (..) compares tips directly, mixing in changes from both
+    branches since the fork point.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    In Branches, select feature/user-auth and press "d" to diff against
+    main. Use Tab to toggle between stat view and full diff.
+
+  NEOVIM:
+    :Git diff --stat main...feature/user-auth
+    :Git diff --color-words main...feature/user-auth -- app.py
+
+  RESET:
+    No reset needed.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git diff has three core comparisons:
+       git diff             Working directory vs. staging area
+       git diff --staged    Staging area vs. HEAD
+       git diff HEAD        Working directory vs. HEAD
+
+  2. Use two-dot (..) to compare branch tips directly. Use three-dot
+     (...) to see what a branch changed since it diverged. Three-dot
+     is usually what you want for code review.
+
+  3. The hunk header @@ -L,S +L,S @@ tells you exactly where changes
+     are and how many lines are affected. Learn to read it at a glance.
+
+  4. --stat gives a bird's-eye summary. --name-status shows which files
+     changed and how (added, modified, deleted, renamed).
+
+  5. --word-diff and --color-words cut through line-based noise, showing
+     exactly which words changed. Essential for prose and config files.
+
+  6. git diff -w ignores whitespace, letting you focus on substantive
+     changes during code review.
+
+  7. Always run "git diff origin/main..HEAD" before pushing to review
+     exactly what you are about to share with your team.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  FURTHER READING
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  - git-diff(1) manual page:
+      https://git-scm.com/docs/git-diff
+
+  - Pro Git Book, Chapter 2.2 -- Viewing Changes:
+      https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository
+
+  - The unified diff format explained:
+      https://www.gnu.org/software/diffutils/manual/html_node/Unified-Format.html
+
+  - Atlassian Git Tutorial -- git diff:
+      https://www.atlassian.com/git/tutorials/saving-changes/git-diff
+
+==============================================================================
+  END OF LESSON 06
+==============================================================================

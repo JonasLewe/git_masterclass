@@ -1,0 +1,469 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 17: Collaboration Workflows
+==============================================================================
+
+  Knowing Git commands is necessary but not sufficient. The real challenge
+  is coordinating a team working on the same codebase without stepping on
+  each other's toes or creating an incomprehensible tangle of history.
+
+  This lesson covers the major collaboration workflows: GitHub Flow,
+  Gitflow, and trunk-based development. You will learn when to choose
+  each, how to handle disasters, and practice a full PR simulation
+  using only local branches.
+
+  Prerequisites: Lessons 1-16 (especially branching, merging, rebasing,
+  and remotes).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Feature Branch Workflow (GitHub Flow)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The simplest professional workflow. Two rules:
+    1. "main" is always deployable.
+    2. All work happens on feature branches merged via PR.
+
+  The Cycle:
+    git checkout main && git pull
+    git checkout -b feature/add-login
+    # ... work, commit ...
+    git push -u origin feature/add-login
+    # Open Pull Request, team reviews, merge via web UI
+    git checkout main && git pull
+    git branch -d feature/add-login
+
+  Branch Naming Conventions:
+    feature/description    New functionality
+    fix/description        Bug fixes
+    chore/description      Maintenance, CI, dependencies
+    docs/description       Documentation
+    refactor/description   Code restructuring
+
+  Advantages:
+    - Simple to understand, works for any team size
+    - main is always in a known-good state
+    - Natural fit for continuous deployment
+
+  Disadvantages:
+    - No concept of "release" -- everything goes to production
+    - No staging branch for integration testing
+
+  TRY IT NOW:
+  > 1. Start on main: git checkout main
+  > 2. Create a feature branch:
+  >      git checkout -b feature/lesson17-demo
+  > 3. Make a small change and commit:
+  >      git commit --allow-empty -m "feat: add demo feature"
+  > 4. Simulate a PR merge:
+  >      git checkout main
+  >      git merge --no-ff feature/lesson17-demo
+  >    --no-ff ensures a merge commit, like GitHub's merge button.
+  > 5. Check: git log --oneline --graph -5
+  > 6. Clean up: git reset --hard HEAD~1 && git branch -D feature/lesson17-demo
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Gitflow Workflow
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Introduced by Vincent Driessen in 2010 for projects with scheduled
+  releases. Uses multiple long-lived branches with specific roles.
+
+  Branch Structure:
+    main        Always reflects production. Tagged with versions.
+    develop     Integration branch. Features merge here first.
+    feature/*   Branch off develop, merge back into develop.
+    release/*   Branch off develop for release prep.
+                Merge into BOTH main AND develop when done.
+    hotfix/*    Branch off main for emergency fixes.
+                Merge into BOTH main AND develop when done.
+
+  The Release Cycle:
+    1. Features merge into develop throughout the sprint.
+    2. When ready: git checkout -b release/1.2.0 develop
+    3. Release branch: only bug fixes, version bumps, docs.
+    4. Finish:
+         git checkout main && git merge --no-ff release/1.2.0
+         git tag -a v1.2.0 -m "Release 1.2.0"
+         git checkout develop && git merge --no-ff release/1.2.0
+
+  Hotfix Workflow:
+    git checkout -b hotfix/fix-crash main
+    # Fix bug, commit
+    git checkout main && git merge --no-ff hotfix/fix-crash
+    git tag -a v1.2.1 -m "Hotfix 1.2.1"
+    git checkout develop && git merge --no-ff hotfix/fix-crash
+
+  When to Use: Versioned releases (mobile apps, SDKs, libraries),
+  regulated industries, teams supporting multiple production versions.
+
+  When NOT to Use: Web apps with continuous deployment, small teams,
+  "just ship it" culture.
+
+  TRY IT NOW:
+  > 1. Set up Gitflow structure:
+  >      git checkout main && git checkout -b develop
+  > 2. Create and merge a feature:
+  >      git checkout -b feature/gitflow-demo develop
+  >      git commit --allow-empty -m "feat: gitflow demo"
+  >      git checkout develop && git merge --no-ff feature/gitflow-demo
+  > 3. Create and finish a release:
+  >      git checkout -b release/demo-1.0 develop
+  >      git checkout main && git merge --no-ff release/demo-1.0
+  >      git tag -a v-demo-1.0 -m "Demo release"
+  >      git checkout develop && git merge --no-ff release/demo-1.0
+  > 4. Check: git log --oneline --graph --all -15
+  > 5. Clean up:
+  >      git checkout main && git reset --hard HEAD~1
+  >      git branch -D develop feature/gitflow-demo release/demo-1.0
+  >      git tag -d v-demo-1.0
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Trunk-Based Development
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The opposite philosophy from Gitflow. ONE branch (main/trunk), with
+  everyone committing via very short-lived branches (hours, not days).
+
+  Principles:
+    1. main is always releasable.
+    2. Feature branches live at most 1-2 days. Preferably hours.
+    3. No long-lived branches. No develop. No release branches.
+    4. Unfinished features are hidden behind feature flags.
+    5. CI/CD runs on every commit to main. Tests gate merges.
+    6. Releases are tags on main, not separate branches.
+
+  Feature Flags Replace Long Branches:
+    if feature_enabled("new-checkout"):
+        show_new_checkout()
+    else:
+        show_old_checkout()
+
+  This lets you integrate continuously while controlling what users see.
+
+  Advantages:
+    - Minimal merge conflicts (branches are tiny)
+    - Forces small, reviewable changes
+    - Enables true continuous deployment
+
+  Disadvantages:
+    - Requires excellent CI/CD and test coverage
+    - Feature flags add complexity and technical debt
+    - Requires team discipline
+
+  Used by: Google, Meta, Microsoft, Netflix, Spotify.
+
+  TRY IT NOW:
+  > 1. Check the tags in this repo: git tag -l
+  >    Tags like v0.1.0, v0.2.0, v1.0.0 suggest versioned releases.
+  >    Would trunk-based development work here?
+  > 2. List branches: git branch
+  >    How many are long-lived vs short-lived?
+  > 3. Consider your own projects -- how long do feature branches live?
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Pull Request Best Practices
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A PR is not just a merge mechanism -- it is a communication tool.
+
+  Writing a Good PR:
+
+    Title: Short, descriptive, imperative mood.
+      GOOD: "Add rate limiting to login endpoint"
+      BAD:  "stuff" or "WIP changes"
+
+    Description template:
+      ## What
+      Add rate limiting to /api/login.
+      ## Why
+      Brute-force login attempts detected (see #142).
+      ## How
+      - Added express-rate-limit middleware
+      - 5 attempts per 15 minutes per IP
+      ## Testing
+      - Unit tests for rate limiter
+      - Manual testing with curl
+
+  PR Size -- The Most Important Factor:
+    < 200 lines    Ideal. Reviewable in one sitting.
+    200-400 lines  Acceptable.
+    400-800 lines  Hard to review well. Consider splitting.
+    800+ lines     Almost impossible to review properly.
+
+  Keeping PRs Small:
+    - Break features into incremental PRs
+    - Separate refactoring from feature work
+    - Use stacked PRs (PR 2 builds on PR 1)
+
+  Review Commands:
+    git log main..feature --oneline     Commits in the PR
+    git diff main...feature             Full diff of the PR
+    git diff main...feature --stat      File-level summary
+    git diff main...feature --shortstat Line count summary
+    git log main..feature -p            Commits with inline diffs
+
+  TRY IT NOW:
+  > 1. Pick any branch: git branch
+  > 2. See what a "PR diff" looks like:
+  >      git diff main...<branch> --stat
+  >      git log main..<branch> --oneline
+  > 3. Count lines changed:
+  >      git diff main...<branch> --shortstat
+  >    Would this be a good-sized PR?
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Code Review with Git
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Effective review goes beyond the web UI. Git gives you powerful tools.
+
+  Reviewing a Branch:
+    git diff main...feature --stat       What files changed?
+    git diff main...feature              Full diff
+    git log main..feature --oneline      Commit list
+    git show <commit-hash>               Individual commit detail
+
+  Check if the branch is up to date:
+    git log feature..main --oneline
+    (If output is non-empty, feature is behind main.)
+
+  Deeper Investigation:
+    git blame path/to/file                Who last touched each line?
+    git log -p -S "function_name"         History of a function
+    git log --oneline --follow -- file    File rename history
+
+  Review Feedback Conventions:
+    "nit:"        Minor style issue, not blocking.
+    "question:"   Seeking understanding, not requesting change.
+    "suggestion:" Alternative approach to consider.
+    "blocker:"    Must be fixed before merge.
+
+  TRY IT NOW:
+  > 1. View the repo graph: git log --all --oneline --graph -20
+  > 2. Pick a branch that diverged from main and review it:
+  >      git diff main...<branch> --stat
+  >      git log main..<branch> -p
+  > 3. For each change, ask: what does it do? Why? Is it correct?
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Merge Strategies for PRs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Three common ways to integrate an approved PR:
+
+  1. Merge Commit (git merge --no-ff):
+     main:    A---B---C-------M
+                       \     /
+     feature:           D---E
+     Preserves branch history. Default on GitHub.
+
+  2. Squash and Merge (git merge --squash):
+     main:    A---B---C---S
+     All feature commits become one. Clean main, but individual
+     commit history is lost. Good for messy WIP commits.
+
+  3. Rebase and Merge:
+     main:    A---B---C---D'---E'
+     Feature commits replayed on main. Linear history, individual
+     commits preserved. Hashes change.
+
+  Choosing:
+    Merge commit:     When branch history matters (large features)
+    Squash and merge: When branch commits are messy
+    Rebase and merge: When branch commits are clean and atomic
+
+  TRY IT NOW:
+  > 1. Create a branch with messy commits:
+  >      git checkout -b merge-demo
+  >      git commit --allow-empty -m "wip: start work"
+  >      git commit --allow-empty -m "wip: more stuff"
+  > 2. Squash merge it:
+  >      git checkout main
+  >      git merge --squash merge-demo
+  >      git commit -m "feat: complete feature (squashed)"
+  > 3. Check: git log --oneline -3
+  >    One commit on main, not the two "wip" commits.
+  > 4. Clean up: git reset --hard HEAD~1 && git branch -D merge-demo
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Handling "Someone Force-Pushed and Broke Everything"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  It will happen. Someone force-pushes to a shared branch, rewriting
+  history that others depend on.
+
+  Detection:
+    git fetch origin
+    git log --oneline main        # your local
+    git log --oneline origin/main # the remote
+    # If hashes diverge, history was rewritten.
+
+  Recovery Option 1: No local changes to keep.
+    git fetch origin
+    git reset --hard origin/main
+
+  Recovery Option 2: You have local commits to preserve.
+    git fetch origin
+    git rebase --onto origin/main <old-origin-main> main
+    (Replays your unique commits onto the new remote history.)
+
+  Recovery Option 3: Use the reflog.
+    git reflog
+    # Find the state before disaster
+    git reset --hard <good-reflog-entry>
+
+  Prevention:
+    - Protect main/develop with branch protection rules
+    - Require PRs for all changes to shared branches
+    - Use --force-with-lease instead of --force
+    - Communicate before rewriting shared history
+
+  TRY IT NOW:
+  > 1. Simulate a disaster:
+  >      git checkout main
+  >      git log --oneline -5     (note current state)
+  >      git reset --hard HEAD~2  (simulate rewrite)
+  > 2. Recover with reflog:
+  >      git reflog -10
+  >      git reset --hard <hash-before-the-reset>
+  > 3. Verify: git log --oneline -5  (history restored)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Stacked PRs and Dependent Branches
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Large features that cannot fit in one PR can be broken into a stack:
+
+    main
+    +-- feature/part-1  (PR #1: schema changes)
+        +-- feature/part-2  (PR #2: API, depends on part-1)
+            +-- feature/part-3  (PR #3: UI, depends on part-2)
+
+  Creating:
+    git checkout main && git checkout -b feature/part-1
+    # Work, commit, push. Open PR: part-1 -> main
+    git checkout -b feature/part-2   (branches from part-1)
+    # Work, commit, push. Open PR: part-2 -> part-1
+
+  When Part-1 is Merged:
+    git checkout feature/part-2
+    git rebase main
+    git push --force-with-lease
+    # Retarget PR: part-2 -> main
+
+  Tools like graphite.dev and git-town help automate stacked PR rebasing.
+
+  TRY IT NOW:
+  > 1. Create a mini stack:
+  >      git checkout main && git checkout -b stack/part-1
+  >      git commit --allow-empty -m "part 1"
+  >      git checkout -b stack/part-2
+  >      git commit --allow-empty -m "part 2"
+  > 2. View: git log --oneline --graph main stack/part-1 stack/part-2
+  > 3. Simulate merging part-1:
+  >      git checkout main && git merge --no-ff stack/part-1
+  > 4. Rebase part-2: git checkout stack/part-2 && git rebase main
+  > 5. Clean up:
+  >      git checkout main && git reset --hard HEAD~1
+  >      git branch -D stack/part-1 stack/part-2
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  9. CHALLENGE: Simulate a Full PR Workflow Locally
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This challenge ties together the entire lesson. Simulate a complete
+  team workflow using only local branches.
+
+  STEPS:
+
+  > 1. On main, create collaboration-test.txt with initial content.
+  >    Commit it.
+  >
+  > 2. Create feature/improve-docs. Make 3 commits that modify the file.
+  >    Write meaningful commit messages (not "wip").
+  >
+  > 3. Switch to main and make a commit modifying the SAME file
+  >    (simulating a teammate's merged work).
+  >
+  > 4. Go back to feature/improve-docs. Rebase onto updated main.
+  >    Resolve any conflicts.
+  >
+  > 5. Review your own "PR":
+  >      git diff main...feature/improve-docs --stat
+  >      git log main..feature/improve-docs --oneline
+  >      git log main..feature/improve-docs -p
+  >    Draft a mental PR description: what, why, how.
+  >
+  > 6. Merge into main with --no-ff (merge commit strategy).
+  >
+  > 7. Tag the result: git tag -a v-collab-demo -m "Collaboration demo"
+  >
+  > 8. Verify: git log --oneline --graph -10
+  >
+  > 9. Clean up:
+  >      git tag -d v-collab-demo
+  >      git branch -d feature/improve-docs
+  >
+  > BONUS: Repeat using squash-merge. Compare the resulting history.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  10. TUTORIAL: Choosing the Right Workflow
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  There is no universally "best" workflow. Choose based on context.
+
+  +--------------------+----------------+----------+-------------------+
+  | Factor             | GitHub Flow    | Gitflow  | Trunk-Based       |
+  +--------------------+----------------+----------+-------------------+
+  | Team size          | Any            | Medium+  | Any               |
+  | Release cadence    | Continuous     | Scheduled| Continuous        |
+  | Branch complexity  | Low            | High     | Very Low          |
+  | CI/CD requirement  | Moderate       | Low      | High              |
+  | Feature flags      | Optional       | Rare     | Essential         |
+  | Best for           | Web apps, SaaS | Mobile,  | SaaS, services    |
+  |                    |                | SDKs     |                   |
+  +--------------------+----------------+----------+-------------------+
+
+  Most real teams use a hybrid. Start simple (GitHub Flow), add
+  complexity only when you hit real problems. The workflow should
+  serve the team, not the other way around.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. GitHub Flow: main + feature branches + PRs. Simplest professional
+     workflow. Start here.
+
+  2. Gitflow: develop, release, hotfix branches for scheduled releases.
+     Powerful but complex.
+
+  3. Trunk-based: everything on main with tiny branches and feature
+     flags. Requires strong CI/CD.
+
+  4. PR quality > PR quantity. Small, well-described PRs get better
+     reviews and fewer bugs.
+
+  5. Three merge strategies: merge commit, squash, rebase. Pick one
+     per team and be consistent.
+
+  6. Force-push disasters are recoverable via git reflog. Prevent them
+     with branch protection rules.
+
+  7. Stacked PRs break large features into reviewable pieces.
+
+  8. Communication is the real workflow. Git is just the tool.
+
+==============================================================================
+  End of Lesson 17 -- Next: Lesson 18: Tooling and Integration
+==============================================================================

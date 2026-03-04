@@ -1,0 +1,494 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 12: Stash and Worktrees
+==============================================================================
+
+  You are halfway through editing a file when your teammate messages:
+  "Can you check something on main real quick?" You are not ready to
+  commit -- your changes are incomplete and would break the build. What
+  do you do?
+
+  Git gives you three options: stash your changes temporarily, create a
+  worktree to work on multiple branches simultaneously, or make a
+  temporary "WIP" commit. This lesson covers all three approaches and
+  helps you choose the right one for each situation.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Git Stash Basics
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git stash takes your uncommitted changes (both staged and unstaged),
+  saves them on a stack, and reverts your working directory to a clean
+  state. Later, you can restore those changes.
+
+  Think of it as a clipboard for your work-in-progress code.
+
+  Commands:
+    git stash
+      Stash all tracked, modified files (staged + unstaged).
+      Your working directory becomes clean.
+
+    git stash push -m "description of what I was working on"
+      Stash with a descriptive message. ALWAYS do this -- unnamed
+      stashes become a mystery within hours.
+
+    git stash --include-untracked
+      Also stash untracked (new) files. By default, stash only
+      saves changes to tracked files.
+
+    git stash -u
+      Shorthand for --include-untracked.
+
+    git stash --keep-index
+      Stash unstaged changes only. Keeps your staged changes in the
+      index. Useful when you have carefully staged some work and want
+      to stash the rest.
+
+    git stash -p
+      Interactive: choose which hunks to stash, like "git add -p"
+      but for stashing. Select specific changes to set aside.
+
+  When you run "git stash", Git creates a special commit object that
+  stores your changes. This is NOT a regular commit -- it lives on a
+  separate stash stack and does not appear in git log.
+
+  TRY IT NOW:
+  > 1. Make sure you are on main: git checkout main
+  > 2. Edit README.md -- add a line at the bottom: "Stash test line"
+  > 3. Run: git status (you should see README.md modified)
+  > 4. Run: git stash push -m "testing stash: README edit"
+  > 5. Run: git status (working directory is clean again!)
+  > 6. Check README.md -- your line is gone (safely stashed).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Viewing and Restoring Stashes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The stash is a stack (last in, first out). You can have multiple
+  stashes saved simultaneously.
+
+  Commands:
+    git stash list
+      Show all stashes. Output format:
+        stash@{0}: On main: testing stash: README edit
+        stash@{1}: On feature: half-done refactor
+      stash@{0} is the most recent.
+
+    git stash show
+      Show a summary of changes in the most recent stash.
+
+    git stash show -p
+      Show the full diff (patch) of the most recent stash.
+
+    git stash show stash@{2}
+      Show a specific stash by index.
+
+    git stash show -p stash@{1}
+      Full diff of a specific stash.
+
+    git stash pop
+      Apply the most recent stash AND remove it from the stack.
+      This is the most common restore operation.
+
+    git stash apply
+      Apply the most recent stash but KEEP it on the stack.
+      Useful if you want to apply the same stash to multiple branches.
+
+    git stash pop stash@{2}
+      Pop a specific stash by index.
+
+    git stash drop stash@{1}
+      Remove a specific stash without applying it.
+
+    git stash clear
+      Remove ALL stashes. Use with caution -- this is not undoable.
+
+  The difference between pop and apply:
+    pop   = apply + drop (restores and removes from stack)
+    apply = restore only (stash stays on the stack)
+
+  Use "apply" when you are not sure if the stash will apply cleanly,
+  or when you want to apply the same changes to multiple branches.
+  Use "pop" in the common case: restore and clean up in one step.
+
+  TRY IT NOW:
+  > 1. Run: git stash list
+  >    You should see the stash from the previous exercise.
+  > 2. Run: git stash show -p
+  >    See the exact diff that was stashed.
+  > 3. Run: git stash pop
+  >    Your README.md edit is back!
+  > 4. Run: git stash list (the stash is gone from the stack).
+  > 5. Clean up: git checkout -- README.md (discard the test edit)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Stash Conflicts and Stash Branch
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Sometimes when you pop a stash, the code has changed since you stashed,
+  and Git cannot cleanly apply your changes. This results in merge
+  conflicts -- just like a merge or rebase conflict.
+
+  When a stash pop has conflicts:
+    - Git applies what it can and marks conflicts in the files.
+    - The stash is NOT dropped (since the pop was not clean).
+    - Resolve conflicts manually, then "git stash drop" to clean up.
+
+  If conflicts are too messy, "git stash branch" is your escape hatch:
+
+  Commands:
+    git stash branch new-branch-name
+      Creates a new branch from the commit where the stash was
+      originally created, applies the stash, and drops it.
+      This guarantees a clean apply because you are back at the
+      exact state where you stashed.
+
+    git stash branch new-branch-name stash@{2}
+      Same, but for a specific stash.
+
+  This is particularly useful for old stashes. If you stashed something
+  weeks ago and the codebase has moved on significantly, creating a
+  branch from the stash point avoids all conflicts.
+
+  TRY IT NOW:
+  > 1. Create a test scenario:
+  >    echo "line A" >> README.md
+  >    git stash push -m "stash branch demo"
+  > 2. Now modify the same area:
+  >    echo "line B" >> README.md
+  >    git add README.md && git commit -m "temp: add line B"
+  > 3. Try to pop: git stash pop
+  >    (This may cause a conflict since both changes touch the end.)
+  > 4. If conflicted, abort: git checkout -- README.md
+  >    git stash drop (remove the failed pop residue)
+  > 5. Or use: git stash branch rescue-branch
+  >    This cleanly applies the stash on a new branch.
+  > 6. Clean up: git checkout main
+  >    git reset --soft HEAD~1 && git checkout -- README.md
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Git Worktrees
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Worktrees solve a different problem than stash. Instead of saving and
+  restoring changes, worktrees let you have MULTIPLE working directories
+  for the same repository simultaneously.
+
+  Each worktree is a separate directory on disk with its own checked-out
+  branch, but they all share the same .git repository. This means:
+    - No cloning. No duplicate objects. Very fast to create.
+    - Each worktree can have a different branch checked out.
+    - You can work on a hotfix while your feature branch has a long
+      build running, without touching either checkout.
+
+  Commands:
+    git worktree add ../taskflow-hotfix main
+      Create a new worktree in ../taskflow-hotfix with the main
+      branch checked out.
+
+    git worktree add ../taskflow-review feature/api-endpoints
+      Check out a specific branch in a new worktree directory.
+
+    git worktree add -b hotfix/urgent ../taskflow-hotfix main
+      Create a NEW branch hotfix/urgent based on main, and check
+      it out in the new worktree.
+
+    git worktree list
+      List all worktrees for this repository.
+
+    git worktree remove ../taskflow-hotfix
+      Remove a worktree (must be clean -- no uncommitted changes).
+
+    git worktree prune
+      Clean up stale worktree references (e.g., if you deleted the
+      directory manually instead of using "git worktree remove").
+
+  Important rules:
+    - Each branch can only be checked out in ONE worktree at a time.
+    - The main worktree (your original clone) is always listed first.
+    - Worktrees share the object database, so they are disk-efficient.
+    - Commits made in any worktree are visible from all others.
+
+  TRY IT NOW:
+  > 1. Run: git worktree list
+  >    You should see just the main worktree.
+  > 2. Create a worktree for the bisect-hunt branch:
+  >    git worktree add /tmp/bisect-worktree exercise/bisect-hunt
+  > 3. Run: git worktree list (now there are two)
+  > 4. Explore the worktree:
+  >    ls /tmp/bisect-worktree/
+  >    (It has the full repo contents at the bisect-hunt branch.)
+  > 5. Back in the original directory, you are still on main.
+  > 6. Clean up: git worktree remove /tmp/bisect-worktree
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: When to Use Stash vs Worktree vs Temporary Commit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You have three options for handling work-in-progress. Here is when
+  to use each one:
+
+  STASH -- Use when:
+    - You need to quickly switch branches for a few minutes.
+    - The interruption is short and simple.
+    - You have a small number of uncommitted changes.
+    - You will return to this exact state soon.
+
+    Pros: Fast, simple, requires no branch creation.
+    Cons: Easy to forget stashes. Conflicts possible on pop.
+          Does not track which branch the stash was for.
+
+  WORKTREE -- Use when:
+    - You need to work on two branches simultaneously.
+    - You have a long-running process (build, test suite) in one
+      branch and need to work on another.
+    - You need to compare behavior between branches side-by-side.
+    - You are doing code review and want to check out the PR branch
+      without disturbing your current work.
+
+    Pros: No stashing. No context switching. No conflicts.
+    Cons: Uses more disk space. Another directory to manage.
+
+  TEMPORARY COMMIT -- Use when:
+    - You want your WIP tracked in history (for backup/safety).
+    - You are going to interactive rebase later anyway.
+    - The work-in-progress might turn into a real commit.
+
+    Example workflow:
+      git add -A
+      git commit -m "wip: half-done webhook support"
+      git checkout main
+      # ... do other work ...
+      git checkout feature-branch
+      git reset --soft HEAD~1    # Undo the WIP commit, keep changes
+
+    Pros: Changes are in history (backed up, pushed if needed).
+    Cons: Clutters history if you forget to squash/reset.
+
+  Rule of thumb:
+    - Interruption < 5 minutes? Stash.
+    - Parallel work on two branches? Worktree.
+    - Want a safety net or will rebase later? Temporary commit.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Advanced Stash Patterns
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A few patterns that power users rely on:
+
+  Stashing specific files:
+    git stash push -m "just the config" -- app/config.py
+      Stash changes to a single file only. Other modifications
+      remain in your working directory.
+
+    git stash push -m "frontend only" -- "app/templates/*" "app/static/*"
+      Stash changes matching path patterns.
+
+  Applying a stash to a different branch:
+    git stash push -m "work for feature branch"
+    git checkout feature/new-feature
+    git stash pop
+      Stashes are not branch-specific. You can stash on one branch
+      and pop on another. This is a common way to move uncommitted
+      work between branches.
+
+  Inspecting stash contents before applying:
+    git stash show -p stash@{0} | less
+      Read through the full diff before deciding to pop.
+
+    git diff stash@{0} HEAD
+      Compare the stash against your current HEAD.
+
+    git stash show --stat stash@{0}
+      Quick file-level summary.
+
+  TRY IT NOW:
+  > 1. Edit two files:
+  >    Add a comment to README.md and to Makefile.
+  > 2. Stash only the README change:
+  >    git stash push -m "readme only" -- README.md
+  > 3. Run: git status (Makefile is still modified, README is clean)
+  > 4. Run: git stash show -p (see just the README change)
+  > 5. Pop and clean up:
+  >    git stash pop
+  >    git checkout -- README.md Makefile
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: The Interrupted Developer               Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Practice a realistic interruption workflow. You are working on
+    webhooks on the exercise/stash-practice branch when you get pulled
+    away to cherry-pick a commit onto main.
+
+  SETUP:
+    git checkout exercise/stash-practice
+
+  STEPS:
+    1. Open practice_files/webapp/webhooks.py and add real implementation:
+       Replace the "pass" in send_webhook() with:
+
+         import json
+         import urllib.request
+         payload = json.dumps({"event": event, "data": data})
+         req = urllib.request.Request(url, data=payload.encode())
+         req.add_header("Content-Type", "application/json")
+         return urllib.request.urlopen(req)
+
+    2. Verify you have uncommitted changes:
+       git status
+
+    3. Oh no! Your team lead needs you to cherry-pick the statistics
+       module onto a release branch. Stash your webhook work:
+       git stash push -m "wip: webhook implementation" -u
+
+    4. Verify the stash saved and working directory is clean:
+       git stash list
+       git status
+
+    5. Switch to main and look at the commit that added the statistics
+       module:
+       git checkout main
+       git log --oneline --all -- practice_files/webapp/statistics.py
+
+    6. Cherry-pick that commit (e84f552):
+       git cherry-pick e84f552
+       (This will likely say "already applied" since it is already on
+       main. That is fine -- the point is practicing the workflow.)
+
+    7. Switch back to your feature branch:
+       git checkout exercise/stash-practice
+
+    8. Restore your webhook work:
+       git stash pop
+
+    9. Verify your implementation is back in webhooks.py:
+       git diff
+
+    10. Clean up (do not commit the changes):
+        git checkout -- practice_files/webapp/webhooks.py
+
+  HINT:
+    If the cherry-pick in step 6 says the commit is already applied,
+    you can simulate the workflow by cherry-picking any commit that is
+    NOT on main. For example, pick a commit from exercise/bisect-hunt:
+      git cherry-pick 35d83a4
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    - Press "s" in the files panel to stash.
+    - Press "g" from main view to open stash list.
+    - Select a stash and press "space" to apply or "g" to pop.
+    - Cherry-pick: navigate to a commit, press "C" to copy, switch
+      branch, press "V" to paste (cherry-pick).
+
+  NEOVIM:
+    With fugitive:
+      :Git stash push -m "message"
+      :Git stash pop
+      :Git cherry-pick <hash>
+
+  RESET:
+    git checkout exercise/stash-practice
+    git checkout -- .
+    git stash clear  (WARNING: removes ALL stashes)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. CHALLENGE: Worktree Workflow                       Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Practice using worktrees to work on two branches simultaneously
+    without stashing or switching.
+
+  SETUP:
+    Make sure you are on main:
+      git checkout main
+
+  STEPS:
+    1. Create a worktree for the bisect-hunt exercise:
+       git worktree add /tmp/git-mc-bisect exercise/bisect-hunt
+
+    2. List your worktrees:
+       git worktree list
+       You should see two entries: your main repo and the new worktree.
+
+    3. In the ORIGINAL directory (still on main):
+       git log --oneline -5
+       (You see main's history.)
+
+    4. In the WORKTREE directory:
+       ls /tmp/git-mc-bisect/practice_files/webapp/calculator.py
+       (The file exists because bisect-hunt has the calculator module.)
+
+    5. Clean up the worktree:
+       git worktree remove /tmp/git-mc-bisect
+
+    6. Verify: git worktree list
+
+  HINT:
+    Remember that each branch can only be checked out in one worktree.
+    If you try to create a worktree for a branch that is already
+    checked out somewhere, Git will refuse.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    Lazygit does not natively manage worktrees. Use the terminal.
+    However, you can open separate lazygit instances in each worktree
+    directory.
+
+  NEOVIM:
+    The telescope-git-worktree plugin provides :Telescope git_worktree
+    for quick worktree management. Alternatively, use :terminal and
+    run git worktree commands directly.
+
+  RESET:
+    git worktree remove /tmp/git-mc-bisect 2>/dev/null
+    git worktree prune
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git stash saves uncommitted changes on a stack and cleans your
+     working directory. Always use -m "message" to describe what you
+     stashed.
+
+  2. git stash pop restores and removes from the stack. git stash apply
+     restores but keeps the stash. Use apply when you are unsure.
+
+  3. Use --include-untracked (-u) to also stash new files that Git
+     is not yet tracking.
+
+  4. git stash branch creates a new branch from the stash point,
+     guaranteeing a clean apply. Use it for old or conflicting stashes.
+
+  5. git worktree lets you check out multiple branches simultaneously
+     in separate directories. They share the .git database.
+
+  6. Choose your tool based on the situation:
+     - Quick interruption: stash
+     - Parallel work: worktree
+     - Safety net: temporary commit
+
+  7. Stashes are not branch-specific. You can stash on one branch and
+     pop on another -- a handy trick for moving uncommitted work.
+
+  8. Always clean up: drop stashes you no longer need, remove worktrees
+     when done. A cluttered stash list is almost as bad as no stash.
+
+
+==============================================================================
+  END OF LESSON 12
+==============================================================================

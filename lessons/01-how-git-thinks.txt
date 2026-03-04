@@ -1,0 +1,474 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 01: How Git Thinks
+==============================================================================
+
+  Welcome to the Git Masterclass. Before we learn commands, we need to
+  understand the mental model behind Git. Most frustration with Git comes
+  from treating it like a black box. Once you see how it actually stores
+  data, everything clicks.
+
+  Git is NOT a version control system that tracks changes. Git is a
+  content-addressable filesystem with a version control interface bolted
+  on top. That distinction matters.
+
+  In this lesson, you will:
+    - Understand how Git stores content as objects
+    - See why Git uses snapshots, not diffs
+    - Explore the .git/ directory of THIS repo
+    - Use plumbing commands to inspect Git's internals
+
+==============================================================================
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Content-Addressable Filesystem
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  What does "content-addressable" mean? It means Git stores data by its
+  CONTENT, not by its filename. Every piece of content gets a unique
+  address: a SHA-1 hash.
+
+  When you save a file in Git, it:
+    1. Takes the content of the file
+    2. Prepends a header ("blob <size>\0")
+    3. Runs SHA-1 on the result
+    4. Stores the content under that hash
+
+  The same content ALWAYS produces the same hash:
+
+    "Hello, world!\n"  -->  af5626b4a114abcb82d63db7c8082c3c4756e51b
+
+  This has profound implications:
+    - Identical files are stored only ONCE, no matter where they appear
+    - Any corruption is immediately detectable
+    - Two repos with the same content have the same hashes
+
+  Think of it as a giant key-value store:
+
+    +------------------------------------------+------------------+
+    |               SHA-1 HASH (key)           |   CONTENT (val)  |
+    +------------------------------------------+------------------+
+    | af5626b4a114abcb82d63db7c8082c3c4756e51b | Hello, world!\n  |
+    | 8ab686eafeb1f44702738c8b0f24f2567c36da6d | from flask im... |
+    | e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 | (empty file)     |
+    +------------------------------------------+------------------+
+
+  Commands:
+    git hash-object <file>       Compute (and optionally store) a hash
+    git hash-object -w <file>    Write the object to the database
+    git cat-file -p <hash>       Pretty-print the content of an object
+    git cat-file -t <hash>       Show the TYPE of an object
+
+  TRY IT NOW:
+  > 1. Hash a file without storing it:
+  >      echo "Hello Git" | git hash-object --stdin
+  >    You should get: 9f4d96d5b00d98959ea9960f069585ce42b1349a
+  >
+  > 2. Now hash one of the actual project files:
+  >      git hash-object practice_files/webapp/app.py
+  >
+  > 3. Change nothing and hash it again -- same hash! Content = identity.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: The Four Object Types
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git's entire data model is built on just FOUR object types:
+
+    +----------+----------------------------------------------------+
+    | OBJECT   | WHAT IT STORES                                     |
+    +----------+----------------------------------------------------+
+    | blob     | File contents (just raw data, no filename!)        |
+    | tree     | Directory listing (names, modes, pointers to blobs |
+    |          | and other trees)                                   |
+    | commit   | Snapshot metadata (pointer to tree, parent commit,  |
+    |          | author, timestamp, message)                        |
+    | tag      | Annotated tag (pointer to a commit, tagger info,   |
+    |          | message, optional GPG signature)                   |
+    +----------+----------------------------------------------------+
+
+  Here is how they relate:
+
+     commit  7ef0c15
+     +---------------------------+
+     | tree    a1b2c3d           |
+     | parent  93eb8be           |
+     | author  Jonas <...>       |
+     | date    2026-...          |
+     |                           |
+     | Add .editorconfig for     |
+     | consistent formatting     |
+     +---------------------------+
+          |
+          v
+     tree  a1b2c3d
+     +---------------------------+
+     | blob  8ab686e  app.py     |
+     | blob  f1c2d3e  config.py  |
+     | tree  b4c5d6f  templates/ |
+     | blob  c7d8e9f  README.md  |
+     +---------------------------+
+          |               |
+          v               v
+     blob 8ab686e    tree b4c5d6f
+     +-----------+   +---------------------+
+     | from flask|   | blob d1e2f3  base.. |
+     | import ... |   | blob a4b5c6  index |
+     +-----------+   +---------------------+
+
+  Notice: blobs have NO filename. The filename lives in the tree that
+  points to the blob. This is why Git can detect renames -- if the same
+  blob hash appears under a different name, Git knows it was moved.
+
+  Commands:
+    git cat-file -p <hash>       Pretty-print any object
+    git cat-file -t <hash>       Show the type (blob/tree/commit/tag)
+    git cat-file -s <hash>       Show the size in bytes
+    git ls-tree <tree-hash>      List entries in a tree object
+    git ls-tree HEAD             List the tree of the latest commit
+
+  TRY IT NOW:
+  > 1. Look at the latest commit object:
+  >      git cat-file -p HEAD
+  >    You will see: tree, parent, author, committer, and the message.
+  >
+  > 2. Copy the tree hash from the output and inspect it:
+  >      git cat-file -p <tree-hash>
+  >    You will see the top-level files and directories of this repo.
+  >
+  > 3. List the tree directly:
+  >      git ls-tree HEAD
+  >    Notice the "blob" and "tree" types, modes, and filenames.
+  >
+  > 4. Dive deeper into a subdirectory:
+  >      git ls-tree HEAD practice_files/webapp/
+  >    You can see the Flask app files: app.py, config.py, models.py, etc.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Snapshots vs. Diffs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This is where Git fundamentally differs from older systems like SVN,
+  CVS, and Perforce.
+
+  DIFF-BASED (SVN, CVS):
+  ~~~~~~~~~~~~~~~~~~~~~~~
+  Stores the initial file, then a chain of deltas (diffs) for each
+  version. To reconstruct version N, apply all deltas up to N.
+
+    Version 1     Version 2       Version 3       Version 4
+    +---------+   +-----------+   +-----------+   +-----------+
+    | file A  |   | delta A2  |   | delta A3  |   |           |
+    | file B  |   | delta B2  |   |           |   | delta B4  |
+    | file C  |   |           |   | delta C3  |   | delta C4  |
+    +---------+   +-----------+   +-----------+   +-----------+
+
+    To get file B at Version 4:
+      Read B(v1) + apply delta B2 + apply delta B4
+      --> Slow for long histories!
+
+  SNAPSHOT-BASED (Git):
+  ~~~~~~~~~~~~~~~~~~~~~
+  Each commit stores a COMPLETE snapshot of every file. If a file did
+  NOT change, Git does not store it again -- it just points to the
+  same blob.
+
+    Commit 1      Commit 2        Commit 3        Commit 4
+    +---------+   +-----------+   +-----------+   +-----------+
+    | blob A1 |   | blob A2   |   | blob A3   |   | blob A3 --|--+
+    | blob B1 |   | blob B2   |   | blob B2 --|-->| blob B4   |  |
+    | blob C1 |   | blob C1 --|-->| blob C3   |   | blob C4   |  |
+    +---------+   +-----------+   +-----------+   +-----------+  |
+                                                                  |
+         Same blob A3 -- stored once, referenced twice -----------+
+
+  Why snapshots are better:
+    - Checking out ANY version is equally fast (no delta chain)
+    - Comparing any two versions is equally fast
+    - Branching and merging are cheap (just pointer manipulation)
+
+  "But doesn't that waste disk space?" -- No! Git uses:
+    1. Content deduplication: identical blobs share storage
+    2. Packfiles: Git periodically compresses objects using deltas
+       (but this is an implementation detail, NOT the data model)
+
+  TRY IT NOW:
+  > 1. Compare the size of two commits:
+  >      git cat-file -s fa87d4a    (first commit -- initial structure)
+  >      git cat-file -s 7ef0c15    (latest commit -- 37 commits later)
+  >    Both are tiny! The commit object itself is just metadata.
+  >
+  > 2. See the actual objects on disk:
+  >      ls .git/objects/ | head -20
+  >    These two-character directories hold the object database.
+  >
+  > 3. Check how much space Git uses:
+  >      git count-objects -vH
+  >    Look at "size-pack" -- remarkably small for 37 commits.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Exploring .git/ -- The Brain of Your Repository
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Everything Git knows lives in the .git/ directory. Delete it, and
+  you lose all history. Let us walk through what is inside:
+
+    .git/
+    +-- HEAD              # Points to current branch (or commit)
+    +-- config            # Repo-local configuration
+    +-- description       # Used by GitWeb (rarely important)
+    +-- hooks/            # Client-side and server-side scripts
+    +-- index             # THE staging area (binary file)
+    +-- info/             # Additional info (e.g., exclude patterns)
+    +-- objects/          # THE object database (all your content)
+    |   +-- pack/         # Packed objects (compressed)
+    |   +-- info/         # Pack metadata
+    |   +-- ab/           # Loose objects (first 2 chars of hash)
+    |   +-- cd/           #   remaining 38 chars = filename
+    |   +-- ...
+    +-- refs/             # Branches, tags, remote-tracking refs
+        +-- heads/        # Local branch pointers
+        |   +-- main      # Contains the hash that "main" points to
+        |   +-- feature/  # Feature branch pointers
+        +-- tags/         # Tag pointers
+        +-- remotes/      # Remote-tracking branch pointers
+
+  The most important files:
+
+  HEAD:
+  -----
+  Usually contains: "ref: refs/heads/main"
+  This tells Git which branch you are on. When you commit, Git updates
+  the ref that HEAD points to. When HEAD contains a raw hash instead
+  of a ref, you are in "detached HEAD" state (covered in Lesson 03).
+
+  refs/heads/main:
+  ----------------
+  Contains a single line: the SHA-1 hash of the latest commit on main.
+  A branch is JUST a file containing a 40-character hash. That is it.
+  Creating a branch = writing a 41-byte file (hash + newline).
+
+  objects/:
+  ---------
+  Every blob, tree, commit, and tag object. Loose objects are stored
+  in directories named by the first two hex characters of their hash.
+  Packed objects are compressed into .pack files with .idx indexes.
+
+  index:
+  ------
+  The staging area. A binary file that records what will go into the
+  next commit. You cannot read it directly, but you can inspect it:
+    git ls-files --stage
+
+  Commands:
+    cat .git/HEAD                  See what HEAD points to
+    cat .git/refs/heads/main       See what commit main points to
+    git ls-files --stage           Inspect the staging area (index)
+    git rev-parse HEAD             Resolve HEAD to a commit hash
+
+  TRY IT NOW:
+  > 1. Read the HEAD file:
+  >      cat .git/HEAD
+  >    You should see: ref: refs/heads/main
+  >
+  > 2. Read the branch file:
+  >      cat .git/refs/heads/main
+  >    You should see: 7ef0c15... (the full 40-char hash)
+  >
+  > 3. Verify they match:
+  >      git rev-parse HEAD
+  >      git rev-parse main
+  >    Both should output the same hash.
+  >
+  > 4. Look at the object database:
+  >      ls .git/objects/
+  >    You will see two-character directories plus "info" and "pack".
+  >
+  > 5. Inspect the staging area:
+  >      git ls-files --stage | head -10
+  >    Each line shows: mode, blob hash, stage number, filename.
+
+  LAZYGIT TIP:
+  In lazygit, you can see the current HEAD and branch in the status
+  panel at the top. The commit panel on the right shows the chain
+  of commit objects. What you see there is exactly what is stored
+  in .git/objects/ and .git/refs/.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Plumbing vs. Porcelain
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git commands come in two layers:
+
+  PORCELAIN (user-facing, what you type daily):
+    git add, git commit, git log, git diff, git branch, git merge ...
+
+  PLUMBING (low-level, what porcelain is built on):
+    git hash-object, git cat-file, git ls-tree, git update-ref,
+    git write-tree, git commit-tree, git update-index ...
+
+  Porcelain commands are just convenient wrappers. Understanding
+  plumbing gives you the power to fix anything.
+
+  Here is what "git add" + "git commit" actually does internally:
+
+    1. git hash-object -w <file>       Store file as blob
+    2. git update-index --add <file>   Add blob to staging area
+    3. git write-tree                  Create tree from staging area
+    4. git commit-tree <tree> -p HEAD  Create commit pointing to tree
+    5. git update-ref refs/heads/main  Move the branch pointer
+
+  That is ALL a commit is. Five operations. No magic.
+
+  TRY IT NOW (read-only exploration, we will not change anything):
+  > 1. See the plumbing behind "git log":
+  >      git rev-list HEAD | head -5
+  >    This is the raw list of commit hashes that git log uses.
+  >
+  > 2. Manually walk the commit chain:
+  >      git cat-file -p HEAD          # see parent hash
+  >      git cat-file -p HEAD~1        # see grandparent hash
+  >      git cat-file -p HEAD~2        # keep going...
+  >
+  > 3. Find the very first commit (no parent field):
+  >      git cat-file -p fa87d4a
+  >    Notice: no "parent" line! This is the root commit:
+  >    "Initial project structure"
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Hashing in Practice
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Let us solidify the content-addressable model with concrete examples
+  from this repository.
+
+  Every file in the TaskFlow app has a deterministic hash:
+
+    practice_files/webapp/app.py    --> some blob hash
+    practice_files/webapp/models.py --> some blob hash
+    README.md                       --> some blob hash
+
+  If two commits have the exact same app.py content, they point to the
+  SAME blob. Git does not care when or why the content was created --
+  only WHAT the content is.
+
+  This is why git diff is fast: if two trees point to the same blob
+  for a file, Git skips it entirely. No need to read the content.
+
+    Commit A tree          Commit B tree
+    +----------------+     +----------------+
+    | app.py   -> X1 |     | app.py   -> X2 |  <-- different, compare
+    | models.py -> Y1|     | models.py -> Y1|  <-- same hash, skip!
+    | config.py -> Z1|     | config.py -> Z1|  <-- same hash, skip!
+    +----------------+     +----------------+
+
+  Commands:
+    git diff --stat HEAD~1 HEAD    Show which files changed
+    git diff-tree --no-commit-id -r HEAD~1 HEAD
+                                   Low-level: show blob changes
+
+  TRY IT NOW:
+  > 1. See what changed in the last commit:
+  >      git diff --stat HEAD~1 HEAD
+  >
+  > 2. See the raw tree diff (plumbing):
+  >      git diff-tree --no-commit-id -r HEAD~1 HEAD
+  >    You will see old-hash and new-hash for each changed file.
+  >    Unchanged files do not appear at all (same blob = no diff).
+  >
+  > 3. Pick any blob hash from the output and inspect it:
+  >      git cat-file -p <blob-hash> | head -20
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  HANDS-ON EXERCISE: Build a Commit by Hand
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This exercise is optional but incredibly educational. You will create
+  a commit using ONLY plumbing commands, without ever typing "git add"
+  or "git commit".
+
+  WARNING: Do this in a throwaway test repo, NOT in this masterclass
+  repo. Open a second terminal:
+
+    mkdir /tmp/git-plumbing-lab && cd /tmp/git-plumbing-lab
+    git init
+
+  Step 1: Create a blob
+    echo "Hello from plumbing" | git hash-object -w --stdin
+    # Returns a hash, e.g., 1234abcd...
+
+  Step 2: Add it to a tree
+    git update-index --add --cacheinfo 100644,<blob-hash>,hello.txt
+    git write-tree
+    # Returns a tree hash
+
+  Step 3: Create a commit
+    git commit-tree <tree-hash> -m "My hand-crafted commit"
+    # Returns a commit hash
+
+  Step 4: Point main at it
+    git update-ref refs/heads/main <commit-hash>
+
+  Step 5: Verify
+    git log --oneline
+    cat hello.txt   # (need to checkout first: git checkout main)
+
+  You just did what "git add" + "git commit" does, step by step.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. Git is a content-addressable filesystem. Content determines its
+     address (SHA-1 hash). Same content = same hash, always.
+
+  2. There are four object types: blob (file content), tree (directory),
+     commit (snapshot + metadata), and tag (annotated label).
+
+  3. Git stores SNAPSHOTS, not diffs. Each commit records the complete
+     state of every file. Unchanged files are deduplicated by hash.
+
+  4. The .git/ directory is the entire repository:
+       - objects/   = the database of all content
+       - refs/      = branch and tag pointers (just files with hashes)
+       - HEAD       = pointer to current branch
+       - index      = the staging area
+
+  5. Branches are just 41-byte files containing a commit hash.
+     Creating a branch is writing a file. Deleting a branch is
+     deleting a file. That is why branching in Git is instant.
+
+  6. Porcelain commands (add, commit, log) are wrappers around plumbing
+     commands (hash-object, update-index, write-tree, commit-tree).
+     Understanding plumbing demystifies everything.
+
+  7. There is no magic. It is just files, hashes, and pointers.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  NEOVIM TIP
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  If you use neovim with a file browser like nvim-tree or oil.nvim,
+  try opening the .git/ directory to browse its structure visually.
+  This makes the object model tangible:
+
+    :edit .git/
+    :edit .git/refs/heads/
+
+  With fugitive.vim, you can run :Git cat-file -p HEAD directly
+  inside neovim and see the commit object in a buffer.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  NEXT: Lesson 02 -- The Three Areas
+  Now that you know how Git stores data, we will learn about the three
+  areas where your files live: working directory, staging area, and
+  the repository. Understanding this flow is essential for everything
+  that follows.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -1,0 +1,474 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 08: Merging Strategies
+==============================================================================
+
+  Merging is how you bring divergent lines of development back together.
+  It sounds simple, but there are multiple strategies Git can use, and
+  understanding them will help you maintain a clean, readable project
+  history.
+
+  In this lesson, you will learn the difference between fast-forward and
+  three-way merges, understand when each is used, and practice both using
+  the real branches in this TaskFlow repository.
+
+  PREREQUISITE: Complete Lesson 07 (Branching Fundamentals) first.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Fast-Forward Merge (Linear History)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A fast-forward merge is the simplest case. It happens when the target
+  branch has NO new commits since the feature branch forked off.
+
+  BEFORE (feature/user-auth is 2 commits ahead, main has not moved):
+
+                        main
+                          |
+                          v
+         A---B---C---D---E
+                          \
+                           F---G
+                               ^
+                               |
+                         feature/user-auth
+
+  Wait -- that diagram is misleading. Since main hasn't moved, the real
+  picture is:
+
+                     main
+                       |
+                       v
+         A---B---C---D-E---F---G
+                               ^
+                               |
+                         feature/user-auth
+
+  AFTER "git merge feature/user-auth" (fast-forward):
+
+                              main
+                                |
+                                v
+         A---B---C---D---E---F---G
+                                 ^
+                                 |
+                           feature/user-auth
+
+  What happened? Git simply moved the "main" pointer forward to where
+  "feature/user-auth" already was. No new commit was created. The history
+  stays perfectly linear.
+
+  Commands:
+    git switch main                       Make sure you're on main
+    git merge feature/user-auth           Git auto-detects fast-forward
+
+  Git will output something like:
+    Updating 7ef0c15..d2ddc72
+    Fast-forward
+     practice_files/webapp/auth.py             | 48 ++++++++++++
+     practice_files/webapp/tests/test_auth.py  | 35 +++++++++
+     2 files changed, 83 insertions(+)
+
+  Notice: "Fast-forward" -- no merge commit, no extra noise in history.
+
+  WHEN DOES FAST-FORWARD HAPPEN?
+  - The current branch (main) is an ancestor of the branch being merged
+  - In other words: main hasn't moved since the feature branch was created
+  - This is very common when only one person works on a feature at a time
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Three-Way Merge (Merge Commit)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A three-way merge happens when both branches have diverged -- each has
+  commits the other doesn't. Git must create a new "merge commit" that
+  combines the changes from both sides.
+
+  WHY "THREE-WAY"?
+
+  Git compares three things:
+    1. The common ancestor (merge base) -- where the branches forked
+    2. The tip of the current branch (ours)
+    3. The tip of the branch being merged (theirs)
+
+                     merge base
+                         |
+                         v
+         A---B---C---D---E---F---G  main (ours)
+                          \
+                           H---I    feature/api-endpoints (theirs)
+
+  AFTER "git merge feature/api-endpoints":
+
+         A---B---C---D---E---F---G---M  main
+                          \         /
+                           H---I---+    feature/api-endpoints
+
+  Commit M is the merge commit. It has TWO parents: G (main's tip) and
+  I (feature/api-endpoints' tip). This is what makes it special -- it
+  ties the two lines of history together.
+
+  Commands:
+    git switch main
+    git merge feature/api-endpoints
+
+  Git will open your editor to write a merge commit message. The default
+  message looks like:
+    Merge branch 'feature/api-endpoints'
+
+  You can accept it as-is or customize it.
+
+  IMPORTANT: In our repository, after you merge feature/user-auth first
+  (fast-forward), main moves ahead. Now when you merge feature/api-endpoints,
+  it is no longer a direct descendant of main's new position -- a three-way
+  merge is required.
+
+  Here's the exact scenario:
+
+  STEP 1 - After merging feature/user-auth (fast-forward):
+
+                                     main
+                                       |
+                                       v
+         ...---E---F---G  (was main)---H---I
+                    \                      ^
+                     \                     |
+                      \              feature/user-auth
+                       \
+                        J---K  feature/api-endpoints
+
+  STEP 2 - Merging feature/api-endpoints (three-way):
+
+    merge base = E (commit 7ef0c15, where api-endpoints forked from main)
+    ours       = I (main, now at d2ddc72 after fast-forward)
+    theirs     = K (feature/api-endpoints, at 2d9a119)
+
+                                          main
+                                            |
+                                            v
+         ...---E---F---G---H---I-----------M
+                    \                     /
+                     J---K---------------+
+                         ^
+                         |
+                   feature/api-endpoints
+
+  The merge commit M brings the api-endpoints changes into main's history.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: The --no-ff Flag and Why Teams Use It
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Even when a fast-forward is possible, you can force Git to create a
+  merge commit:
+
+  Commands:
+    git merge --no-ff feature/user-auth    Force a merge commit
+
+  WITHOUT --no-ff (fast-forward, default):
+
+         A---B---C---D---E
+                         ^
+                         |
+                        main
+
+  WITH --no-ff (merge commit created even though ff was possible):
+
+         A---B---C-------M  main
+                  \     /
+                   D---E    feature/user-auth
+
+  WHY WOULD YOU WANT THIS?
+
+  1. PRESERVES FEATURE CONTEXT: The merge commit clearly shows "these
+     commits were part of feature/user-auth." Without it, the feature
+     commits just blend into the main line and the branch structure
+     is invisible.
+
+  2. EASY REVERT: You can revert an entire feature by reverting the
+     single merge commit: git revert -m 1 <merge-sha>
+
+  3. CLEAN "git log --first-parent": Shows only merge points, giving
+     a high-level view of when features were integrated:
+       * M3  Merge branch 'feature/notifications'
+       * M2  Merge branch 'feature/api-endpoints'
+       * M1  Merge branch 'feature/user-auth'
+
+  4. TEAM POLICY: Many teams and CI systems (GitHub, GitLab) default to
+     --no-ff merges for pull requests for exactly these reasons.
+
+  CONFIGURING AS DEFAULT:
+
+  Commands:
+    git config --global merge.ff false     Always create merge commits
+    git config --global merge.ff only      ONLY allow fast-forward (no merge
+                                           commits ever -- rebase instead)
+
+  COMMON TEAM WORKFLOWS:
+
+    "Merge commit" teams:    git merge --no-ff (GitHub default for PRs)
+    "Rebase" teams:          git rebase main, then git merge --ff-only
+    "Squash" teams:          GitHub "Squash and merge" button
+
+  There is no single "right" answer -- it depends on your team's
+  preferences. But understanding the trade-offs is essential.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Merge Strategies — recursive vs ort
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When Git performs a three-way merge, it uses a merge STRATEGY to decide
+  how to combine changes. You rarely need to specify one manually, but
+  understanding them helps when things go wrong.
+
+  THE "ort" STRATEGY (default since Git 2.34):
+
+    "ort" stands for "Ostensibly Recursive's Twin." It replaced the old
+    "recursive" strategy as the default. It's faster, uses less memory,
+    and handles edge cases better.
+
+  Commands:
+    git merge feature/branch                  Uses default strategy (ort)
+    git merge -s ort feature/branch           Explicitly use ort
+    git merge -s recursive feature/branch     Use the old recursive strategy
+
+  THE "recursive" STRATEGY (default before Git 2.34):
+
+    The original three-way merge strategy. It handles most cases well but
+    can be slow on large repositories or complex merge histories. If you're
+    using Git 2.34+, you're already using ort.
+
+  OTHER STRATEGIES (rarely used):
+
+    resolve       Simpler than recursive, can't handle criss-cross merges
+    octopus       Merges more than two branches at once (used by Linux kernel)
+    ours          Takes OUR version of everything (ignores their changes)
+    subtree       Merges a repo into a subdirectory of another
+
+  STRATEGY OPTIONS (fine-tuning):
+
+  Commands:
+    git merge -X ours feature/branch        On conflict, prefer OUR changes
+    git merge -X theirs feature/branch      On conflict, prefer THEIR changes
+    git merge -X patience feature/branch    Use patience diff algorithm
+
+  Note the difference:
+    -s ours    = strategy "ours" (ignores ALL their changes, even non-conflicts)
+    -X ours    = strategy OPTION (only affects conflicting hunks)
+
+  IN PRACTICE:
+
+  For 99% of your merges, you will never specify a strategy. Git's default
+  (ort) handles it automatically. The strategy options (-X ours, -X theirs)
+  are most useful in automated scripts or when you know in advance which
+  side should win on conflicts.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: What Happens During a Merge (Step by Step)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When you run "git merge feature/api-endpoints," here is exactly what
+  Git does internally:
+
+  STEP 1: Find the merge base
+    Git finds the most recent common ancestor of both branches.
+    Command: git merge-base main feature/api-endpoints
+
+  STEP 2: Compute diffs
+    Git computes two diffs:
+      a) merge-base -> main          (what changed on our side)
+      b) merge-base -> api-endpoints (what changed on their side)
+
+  STEP 3: Apply both sets of changes
+    - If a file was changed on only one side --> take that version
+    - If both sides changed a file in different places --> combine both
+    - If both sides changed the same lines --> CONFLICT (lesson 09!)
+
+  STEP 4: Create the merge commit
+    If there are no conflicts, Git creates a new commit with two parents.
+    If there ARE conflicts, Git stops and asks you to resolve them.
+
+  CHECKING BEFORE YOU MERGE:
+
+  Commands:
+    git log --oneline main..feature/api-endpoints     What will be merged in
+    git diff main...feature/api-endpoints             Changes being introduced
+    git merge --no-commit feature/api-endpoints       Merge without committing
+                                                      (inspect first, then
+                                                       git merge --abort or
+                                                       git commit)
+
+  The triple-dot diff (main...feature) is especially useful. It shows
+  only the changes introduced on the feature branch, relative to where
+  it forked from main.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. CHALLENGE: Two Merges, Two Strategies                  Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL: Merge two feature branches into main using different merge types.
+        First, a fast-forward merge. Then, a three-way merge.
+
+  SETUP: Make sure you are on the main branch with a clean working tree:
+    git switch main
+    git status
+
+  STEPS:
+
+  PART A -- Fast-Forward Merge:
+
+  > 1. Verify that feature/user-auth is ahead of main with no divergence:
+  >      git log --oneline main..feature/user-auth
+  >    You should see exactly 2 commits.
+  >
+  > 2. Merge feature/user-auth into main:
+  >      git merge feature/user-auth
+  >    Git should say "Fast-forward" -- no merge commit.
+  >
+  > 3. Verify the result:
+  >      git log --oneline -5
+  >    Main should now point to the same commit as feature/user-auth.
+
+  PART B -- Three-Way Merge:
+
+  > 4. Now check what feature/api-endpoints will bring in:
+  >      git log --oneline main..feature/api-endpoints
+  >    You should see 2 commits.
+  >
+  > 5. Preview what files will be affected:
+  >      git diff --name-only main...feature/api-endpoints
+  >    You should see batch.py and config.py.
+  >
+  > 6. Merge feature/api-endpoints into main:
+  >      git merge feature/api-endpoints
+  >    Git will open your editor for a merge commit message.
+  >    Accept the default message or write your own. Save and close.
+  >
+  > 7. Verify the merge commit:
+  >      git log --oneline --graph -8
+  >    You should see the merge commit with two parent lines converging.
+
+  VERIFICATION:
+
+  > 8. Confirm both branches are now merged:
+  >      git branch --merged
+  >    Both feature/user-auth and feature/api-endpoints should appear.
+
+  EXPECTED RESULT:
+    - main is now 5 commits ahead of where it started
+      (2 from user-auth + 2 from api-endpoints + 1 merge commit)
+    - The graph shows a linear section (fast-forward) followed by
+      a merge diamond (three-way merge)
+
+  HINT: If Git says "Already up to date," you may have already merged
+        that branch. Use "git log --oneline --graph -10" to check.
+        If needed, reset with the command below and start over.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT: Press 'b' to go to branches, navigate to a feature branch,
+           press 'M' (shift+m) to merge it into the current branch.
+           Lazygit will show whether it was a fast-forward or merge commit.
+
+  NEOVIM: With Fugitive, run :Git merge feature/user-auth directly in
+          your editor. The merge commit message will open in a buffer.
+          Use :Git log --oneline --graph to verify the result.
+
+  RESET: To undo everything and return main to its original position:
+    git switch main
+    git reset --hard 7ef0c15
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: After the Merge — Cleanup
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Once a feature branch is merged, you typically want to clean up:
+
+  Commands:
+    git branch -d feature/user-auth        Delete merged branch (safe)
+    git branch -d feature/api-endpoints    Delete merged branch (safe)
+
+  Since these branches are merged, -d (lowercase) will work without
+  complaint. Git knows the commits are reachable from main.
+
+  If you try to delete an UNMERGED branch with -d:
+    $ git branch -d feature/database
+    error: The branch 'feature/database' is not fully merged.
+    If you are sure you want to delete it, run 'git branch -D feature/database'.
+
+  Git is protecting you from losing work.
+
+  CHECKING WHAT'S MERGED AND WHAT'S NOT:
+
+  Commands:
+    git branch --merged            Branches fully merged into current branch
+    git branch --no-merged         Branches with unmerged work remaining
+
+  This is incredibly useful for periodic cleanup of stale branches.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Merge vs Rebase (A Preview)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You will often hear the debate: "merge vs rebase?" Here's a quick
+  comparison. We cover rebase in depth in a later lesson.
+
+  MERGE (what we learned today):
+    - Preserves the true history of how development happened
+    - Creates merge commits at integration points
+    - Non-destructive: never changes existing commits
+    - Can make history look complex with many branches
+
+  REBASE (coming in a later lesson):
+    - Rewrites commits to create a linear history
+    - No merge commits needed
+    - Cleaner "git log" output
+    - Destructive: rewrites commit SHAs (never rebase shared commits!)
+
+  MERGE creates this:
+
+         A---B---C-------M  main
+                  \     /
+                   D---E    feature
+
+  REBASE creates this:
+
+         A---B---C---D'---E'  main
+                              ^
+                              feature (rebased)
+
+  Both approaches are valid. Many teams use BOTH:
+    - Rebase to keep feature branches up-to-date with main
+    - Merge (--no-ff) to integrate finished features into main
+
+  We will dive deep into rebasing in a future lesson. For now, focus on
+  understanding merges thoroughly.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. FAST-FORWARD MERGE: When the target branch hasn't moved, Git simply
+     moves the pointer forward. No merge commit. Linear history. This is
+     what happened with feature/user-auth.
+
+  2. THREE-WAY MERGE: When both branches have diverged, Git creates a
+     merge commit with two parents. This is what happens with
+     feature/api-endpoints (after merging user-auth first).
+
+  3. --no-ff: Forces a merge commit even when fast-forward is possible.
+     Many teams use this to preserve feature branch context.
+
+  4. MERGE STRATEGIES: "ort" (default since Git 2.34) handles most cases.
+     Use -X ours or -X theirs as strategy OPTIONS to auto-resolve conflicts
+     in favor of one side.
+
+  5. BEFORE MERGING: Always preview with "git log main..feature" and
+     "git diff main...feature" so there are no surprises.
+
+  6. AFTER MERGING: Clean up with "git branch -d <branch>" to keep your
+     branch list tidy.
+
+  In the next lesson, we tackle the scenario everyone dreads: merge
+  CONFLICTS. Spoiler: they are not as scary as you think. We will use
+  the exercise/conflict-resolution branches to practice resolving real
+  conflicts in models.py. See you in Lesson 09!

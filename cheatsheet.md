@@ -1,0 +1,261 @@
+# Git Masterclass — Quick Reference Cheatsheet
+
+## Setup & Config
+
+```bash
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+git config --global init.defaultBranch main
+git config --global core.editor "nvim"             # or vim, code --wait
+git config --global pull.rebase true                # rebase on pull by default
+git config --global merge.conflictstyle diff3       # show base in conflicts
+git config --global rerere.enabled true             # remember conflict resolutions
+```
+
+## The Three Areas
+
+```
+Working Directory  ──git add──▶  Staging Area  ──git commit──▶  Repository
+       ◀──git restore──          ◀──git restore --staged──
+       ◀────────────── git checkout/restore ──────────────
+```
+
+## Creating & Cloning
+
+| Command | Description |
+|---------|-------------|
+| `git init` | Initialize new repository |
+| `git clone <url>` | Clone remote repository |
+| `git clone --depth 1 <url>` | Shallow clone (latest commit only) |
+
+## Staging & Committing
+
+| Command | Description |
+|---------|-------------|
+| `git status` | Show working tree status |
+| `git add <file>` | Stage specific file |
+| `git add -p` | Stage interactively (hunk by hunk) |
+| `git add -N <file>` | Mark intent to add (track without staging content) |
+| `git commit -m "msg"` | Commit with message |
+| `git commit -v` | Commit with diff shown in editor |
+| `git commit --amend` | Amend the last commit |
+| `git reset HEAD <file>` | Unstage a file |
+| `git restore --staged <file>` | Unstage a file (modern) |
+| `git restore <file>` | Discard working directory changes |
+
+## Branching
+
+| Command | Description |
+|---------|-------------|
+| `git branch` | List local branches |
+| `git branch -a` | List all branches (including remote) |
+| `git branch <name>` | Create branch |
+| `git branch -d <name>` | Delete branch (safe) |
+| `git branch -D <name>` | Delete branch (force) |
+| `git branch -m <old> <new>` | Rename branch |
+| `git switch <branch>` | Switch branch (modern) |
+| `git switch -c <branch>` | Create and switch (modern) |
+| `git checkout <branch>` | Switch branch (classic) |
+| `git checkout -b <branch>` | Create and switch (classic) |
+
+## Merging
+
+| Command | Description |
+|---------|-------------|
+| `git merge <branch>` | Merge branch into current |
+| `git merge --no-ff <branch>` | Force merge commit (no fast-forward) |
+| `git merge --abort` | Abort a conflicted merge |
+| `git merge --squash <branch>` | Squash all commits into one |
+| `git mergetool` | Open merge tool for conflicts |
+
+## Diffing
+
+| Command | Description |
+|---------|-------------|
+| `git diff` | Working directory vs staging |
+| `git diff --staged` | Staging vs last commit |
+| `git diff HEAD` | Working directory vs last commit |
+| `git diff <a>..<b>` | Compare two branches/commits |
+| `git diff --stat` | Show file change summary |
+| `git diff --word-diff` | Show word-level changes |
+| `git diff --name-only` | Show only changed file names |
+
+## Viewing History
+
+| Command | Description |
+|---------|-------------|
+| `git log` | Show commit history |
+| `git log --oneline` | Compact one-line format |
+| `git log --graph --all` | ASCII graph of all branches |
+| `git log --oneline --graph --all --decorate` | The "full picture" |
+| `git log -p` | Show patches (diffs) |
+| `git log --stat` | Show file change stats |
+| `git log --author="name"` | Filter by author |
+| `git log --since="2 weeks ago"` | Filter by date |
+| `git log --grep="pattern"` | Search commit messages |
+| `git log -S "string"` | Pickaxe: find when string was added/removed |
+| `git log -- <path>` | Show history for specific file |
+| `git log main..feature` | Commits in feature not in main |
+| `git shortlog -sn` | Commit count by author |
+
+## Blame & Bisect
+
+| Command | Description |
+|---------|-------------|
+| `git blame <file>` | Show who changed each line |
+| `git blame -L 10,20 <file>` | Blame specific line range |
+| `git bisect start` | Start binary search |
+| `git bisect bad` | Mark current commit as bad |
+| `git bisect good <ref>` | Mark a known good commit |
+| `git bisect run <script>` | Automate bisect with test script |
+| `git bisect reset` | End bisect session |
+
+## Stashing
+
+| Command | Description |
+|---------|-------------|
+| `git stash` | Stash working directory changes |
+| `git stash push -m "msg"` | Stash with a message |
+| `git stash list` | List all stashes |
+| `git stash pop` | Apply and remove latest stash |
+| `git stash apply` | Apply latest stash (keep in list) |
+| `git stash show -p` | Show stash contents as diff |
+| `git stash drop` | Delete latest stash |
+| `git stash branch <name>` | Create branch from stash |
+
+## Rewriting History
+
+| Command | Description |
+|---------|-------------|
+| `git commit --amend` | Fix last commit (message or content) |
+| `git rebase <base>` | Rebase current branch onto base |
+| `git rebase -i <base>` | Interactive rebase |
+| `git rebase --abort` | Abort a rebase in progress |
+| `git rebase --continue` | Continue after resolving conflicts |
+| `git revert <commit>` | Create new commit that undoes a commit |
+| `git reset --soft <ref>` | Move HEAD, keep staging and working dir |
+| `git reset --mixed <ref>` | Move HEAD, reset staging, keep working dir |
+| `git reset --hard <ref>` | Move HEAD, reset staging AND working dir |
+| `git cherry-pick <commit>` | Apply a specific commit to current branch |
+
+## Recovery & Safety
+
+| Command | Description |
+|---------|-------------|
+| `git reflog` | Show where HEAD has been |
+| `git reflog show <branch>` | Show branch's reflog |
+| `git fsck --lost-found` | Find dangling/unreachable objects |
+| `git stash` | Emergency save before risky operations |
+| `git branch backup-name` | Create safety branch before rewriting |
+
+## Remotes
+
+| Command | Description |
+|---------|-------------|
+| `git remote -v` | List remotes with URLs |
+| `git remote add <name> <url>` | Add a remote |
+| `git fetch` | Download from remote (don't merge) |
+| `git fetch --prune` | Fetch and remove deleted remote branches |
+| `git pull` | Fetch + merge |
+| `git pull --rebase` | Fetch + rebase |
+| `git push` | Push to remote |
+| `git push -u origin <branch>` | Push and set upstream |
+| `git push --force-with-lease` | Force push (safely) |
+| `git branch -vv` | Show tracking info for branches |
+
+## Tags
+
+| Command | Description |
+|---------|-------------|
+| `git tag` | List tags |
+| `git tag <name>` | Create lightweight tag |
+| `git tag -a <name> -m "msg"` | Create annotated tag |
+| `git tag -d <name>` | Delete local tag |
+| `git push origin <tag>` | Push a specific tag |
+| `git push origin --tags` | Push all tags |
+
+## Worktrees
+
+| Command | Description |
+|---------|-------------|
+| `git worktree add <path> <branch>` | Create new worktree |
+| `git worktree list` | List all worktrees |
+| `git worktree remove <path>` | Remove a worktree |
+
+## .gitignore Patterns
+
+```gitignore
+*.log           # Ignore all .log files
+!important.log  # But NOT this one
+build/          # Ignore build directory
+**/temp         # Ignore "temp" in any directory
+doc/*.txt       # Ignore .txt in doc/ only (not subdirs)
+```
+
+## Git Internals
+
+| Command | Description |
+|---------|-------------|
+| `git cat-file -t <hash>` | Show object type |
+| `git cat-file -p <hash>` | Pretty-print object content |
+| `git ls-tree <ref>` | Show tree object contents |
+| `git hash-object <file>` | Compute object hash |
+| `git rev-parse HEAD` | Show full SHA of HEAD |
+| `git count-objects -v` | Count loose objects |
+
+## Useful Aliases
+
+```bash
+git config --global alias.st "status -sb"
+git config --global alias.lg "log --oneline --graph --all --decorate"
+git config --global alias.last "log -1 HEAD --stat"
+git config --global alias.unstage "restore --staged"
+git config --global alias.amend "commit --amend --no-edit"
+git config --global alias.branches "branch -a --sort=-committerdate"
+git config --global alias.who "shortlog -sn --all"
+```
+
+## Tool Equivalents
+
+| Git Command | lazygit | fugitive (Neovim) |
+|-------------|---------|-------------------|
+| `git status` | Main view | `:Git` |
+| `git add -p` | Select hunks in staging | `:Git add -p` / `s` in `:Git` |
+| `git commit` | `c` | `:Git commit` |
+| `git log --graph` | Log panel | `:Git log --graph` |
+| `git diff` | Files panel | `:Gdiffsplit` |
+| `git blame` | blame view | `:Git blame` |
+| `git merge` | `M` in branches | `:Git merge` |
+| `git rebase -i` | `r` → `i` in commits | `:Git rebase -i` |
+| `git stash` | `s` in files | `:Git stash` |
+| `git push` | `P` | `:Git push` |
+| `git pull` | `p` | `:Git pull` |
+
+## Emergency Commands
+
+```bash
+# Undo the last commit (keep changes staged)
+git reset --soft HEAD~1
+
+# Undo the last commit (keep changes unstaged)
+git reset HEAD~1
+
+# Completely undo the last commit (DESTRUCTIVE)
+git reset --hard HEAD~1
+
+# I accidentally committed to main instead of a feature branch
+git branch feature-branch    # save current work
+git reset --hard HEAD~1      # undo commit on main
+git switch feature-branch    # switch to feature branch
+
+# I need to undo a pushed commit
+git revert <commit-hash>     # creates an "undo" commit
+
+# I force-pushed and need to recover
+git reflog                   # find the commit before force-push
+git reset --hard <hash>      # go back to it
+
+# I deleted a branch I need
+git reflog                   # find the last commit of that branch
+git branch <name> <hash>     # recreate it
+```

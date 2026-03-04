@@ -1,0 +1,468 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 02: The Three Areas
+==============================================================================
+
+  In Lesson 01, we learned that Git is a content-addressable filesystem
+  that stores snapshots. Now we need to understand WHERE your files live
+  as you work with them.
+
+  Git has three distinct areas, and every file operation moves data
+  between them. Once you internalize this model, commands like
+  git add, git reset, and git checkout stop being mysterious.
+
+  In this lesson, you will:
+    - Understand the three areas: working directory, staging area, repo
+    - See the lifecycle of a file from creation to commit
+    - Master git status as your primary navigation tool
+    - Learn to stage selectively with git add -p
+    - Build muscle memory for the add/commit workflow
+
+==============================================================================
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: The Three Areas Model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Every Git repository has three areas:
+
+  +---------------------------------------------------------------------+
+  |                                                                     |
+  |   WORKING DIRECTORY        STAGING AREA          REPOSITORY         |
+  |   (Working Tree)           (Index / Cache)       (.git directory)   |
+  |                                                                     |
+  |   What you see in your     What will go into     Permanent history  |
+  |   editor and file          your NEXT commit.     of all commits.    |
+  |   browser. Actual files    A snapshot-in-        Immutable once     |
+  |   on your filesystem.      progress.             committed.         |
+  |                                                                     |
+  |   +------------------+    +------------------+  +------------------+|
+  |   |                  |    |                  |  |                  ||
+  |   |  app.py          |    |  app.py (staged) |  |  commit 7ef0c15 ||
+  |   |  models.py       |    |  models.py       |  |  commit 93eb8be ||
+  |   |  config.py       |    |                  |  |  commit 10f2162 ||
+  |   |  test_app.py     |    |                  |  |  ...37 commits  ||
+  |   |                  |    |                  |  |                  ||
+  |   +------------------+    +------------------+  +------------------+|
+  |                                                                     |
+  |         git add -->              git commit -->                      |
+  |         <-- git restore          <-- git restore --staged           |
+  |                                                                     |
+  +---------------------------------------------------------------------+
+
+  Think of it as a THREE-STEP publication process:
+
+    1. WORKING DIRECTORY: Your drafting desk. Edit freely. Nothing
+       is recorded until you explicitly move it forward.
+
+    2. STAGING AREA: Your "to be published" tray. You curate exactly
+       what goes into the next commit. This is Git's killer feature --
+       you can stage parts of files, specific files, or everything.
+
+    3. REPOSITORY: The published archive. Once committed, the snapshot
+       is (practically) permanent and immutable.
+
+  WHY a staging area?
+  -------------------
+  Many people wonder: why not just commit directly from the working
+  directory? The staging area gives you EDITORIAL CONTROL:
+
+    - You changed 5 files, but only 3 are related to the current fix.
+      Stage only those 3, commit, then handle the other 2 separately.
+
+    - You added debug prints AND fixed a bug in the same file.
+      Stage only the bug fix lines (with git add -p), commit the fix,
+      then remove the debug prints.
+
+    - You want to review exactly what will be committed before
+      committing. The staging area is that review checkpoint.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: File Lifecycle
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Every file in your working directory is in one of these states:
+
+    UNTRACKED --> STAGED --> COMMITTED --> MODIFIED --> STAGED --> ...
+         |                                    |
+         +--- Ignored (in .gitignore) --------+
+
+  Detailed state diagram:
+
+    +-------------+    git add    +-------------+   git commit  +-------------+
+    |  UNTRACKED  | -----------> |   STAGED    | ----------->  |  COMMITTED  |
+    |             |              | (new file)  |               | (tracked,   |
+    |  Git does   |              |             |               |  unmodified)|
+    |  not know   |              |  Will be in |               |             |
+    |  about this |              |  next commit|               |  Matches    |
+    |  file       |              |             |               |  the repo   |
+    +-------------+              +-------------+               +------+------+
+                                       ^                              |
+                                       |                         edit file
+                                       |                              |
+                                       |    git add              +----v--------+
+                                       +------------------------ |  MODIFIED   |
+                                                                 |             |
+                                                                 |  Working    |
+                                                                 |  copy !=    |
+                                                                 |  repo copy  |
+                                                                 +-------------+
+
+  There is also a DELETED state (file removed from working directory)
+  and a RENAMED state (Git detects when you delete + add with same
+  content).
+
+  Commands:
+    git status                 Show the state of all files
+    git status -s              Short format (compact, scriptable)
+    git diff                   Changes in working dir vs staging area
+    git diff --staged          Changes in staging area vs last commit
+    git diff HEAD              Changes in working dir vs last commit
+
+  TRY IT NOW:
+  > 1. Check the current status:
+  >      git status
+  >    You should see a clean working tree (nothing to commit).
+  >
+  > 2. Check with short format:
+  >      git status -s
+  >    Empty output = everything is clean.
+  >
+  > 3. Now see what the last commit looks like in the staging area:
+  >      git ls-files --stage | head -15
+  >    The staging area always starts as a copy of the last commit.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: git status -- Your Compass
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git status is the single most important command for understanding
+  where you are. Run it CONSTANTLY. Before every add, before every
+  commit, after every operation.
+
+  Here is how to read the output:
+
+    $ git status
+    On branch main                        <-- Current branch (HEAD)
+
+    Changes to be committed:              <-- STAGING AREA vs REPOSITORY
+      (use "git restore --staged <file>..." to unstage)
+            modified:   app.py            <-- Staged, ready to commit
+            new file:   utils.py          <-- Staged new file
+
+    Changes not staged for commit:        <-- WORKING DIR vs STAGING AREA
+      (use "git add <file>..." to update what will be committed)
+      (use "git restore <file>..." to discard changes)
+            modified:   models.py         <-- Changed but NOT staged
+
+    Untracked files:                      <-- Not in Git at all
+      (use "git add <file>..." to include in what will be committed)
+            scratch.py                    <-- New, untracked file
+
+  The SHORT format is also useful:
+
+    $ git status -s
+    M  app.py          <-- M in first column  = staged
+     M models.py       <-- M in second column = modified, not staged
+    MM config.py       <-- Both! Staged AND has more unstaged changes
+    A  utils.py        <-- A = newly added (staged)
+    ?? scratch.py      <-- ?? = untracked
+    D  old_file.py     <-- D = deleted
+
+  Column positions matter:
+    First column  = staging area vs last commit
+    Second column = working directory vs staging area
+
+     COLUMN 1   COLUMN 2   MEANING
+     --------   --------   -------
+        M                  Staged modification
+                  M        Unstaged modification
+        M         M        Staged AND has more unstaged changes
+        A                  Newly staged file
+        D                  Staged deletion
+                  D        Deleted from working dir but not staged
+        R                  Renamed
+        ?         ?        Untracked
+
+  TRY IT NOW:
+  > 1. Modify a practice file:
+  >      echo "# TODO: add caching" >> practice_files/webapp/app.py
+  >
+  > 2. Check status:
+  >      git status
+  >    You should see app.py under "Changes not staged for commit"
+  >
+  > 3. Check short status:
+  >      git status -s
+  >    You should see: " M practice_files/webapp/app.py"
+  >    (note the space before M -- it is in the second column)
+  >
+  > 4. Restore the file (undo your change):
+  >      git restore practice_files/webapp/app.py
+  >
+  > 5. Confirm it is clean again:
+  >      git status
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Moving Data Between Areas
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Here are the commands that move data between the three areas:
+
+  WORKING DIR  ----git add---->  STAGING  ----git commit---->  REPOSITORY
+  WORKING DIR  <--git restore--  STAGING  <--git restore -S--  REPOSITORY
+  WORKING DIR  <----------------git restore HEAD-----------  REPOSITORY
+
+  In detail:
+
+  Working Directory --> Staging Area:
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    git add <file>           Stage a specific file
+    git add <dir>            Stage all changes in a directory
+    git add -A               Stage ALL changes (new, modified, deleted)
+    git add -p <file>        Interactively choose HUNKS to stage
+    git add -u               Stage only modified/deleted (not new files)
+
+  Staging Area --> Repository:
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    git commit               Commit staged changes (opens editor)
+    git commit -m "msg"      Commit with inline message
+    git commit -v            Commit with diff shown in editor
+
+  Undo staging (Staging --> Working Dir):
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    git restore --staged <file>     Unstage (keep changes in working dir)
+    git reset HEAD <file>           Same thing (older syntax)
+
+  Discard working changes:
+  ~~~~~~~~~~~~~~~~~~~~~~~~
+    git restore <file>              Revert working dir to staged version
+    git checkout -- <file>          Same thing (older syntax)
+
+  The full picture with diff commands:
+
+    Working Dir          Staging Area           Repository
+    +----------+         +----------+           +----------+
+    |          |         |          |           |          |
+    |  files   |--add--->|  index   |--commit-->|  commits |
+    |          |         |          |           |          |
+    |          |<restore-|          |<-restore--|          |
+    |          |         |          |  --staged |          |
+    +----------+         +----------+           +----------+
+         |                    |                      |
+         |<--- git diff ---->|                       |
+         |                    |<-- git diff --staged->|
+         |                                           |
+         |<--------- git diff HEAD ----------------->|
+
+  TRY IT NOW:
+  > 1. Make a change to a file:
+  >      echo "# Performance optimization TODO" >> practice_files/webapp/models.py
+  >
+  > 2. See the diff (working dir vs staging):
+  >      git diff practice_files/webapp/models.py
+  >
+  > 3. Stage it:
+  >      git add practice_files/webapp/models.py
+  >
+  > 4. Now git diff shows nothing (working = staging):
+  >      git diff practice_files/webapp/models.py
+  >
+  > 5. But git diff --staged shows the change (staging vs repo):
+  >      git diff --staged practice_files/webapp/models.py
+  >
+  > 6. Unstage it:
+  >      git restore --staged practice_files/webapp/models.py
+  >
+  > 7. Now restore the file to clean state:
+  >      git restore practice_files/webapp/models.py
+  >
+  > 8. Verify everything is clean:
+  >      git status
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Partial Staging with git add -p
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This is one of Git's most powerful and underused features. You can
+  stage PARTS of a file -- individual hunks or even individual lines.
+
+  Why is this useful?
+    - You fixed a bug AND added a feature in the same file
+    - You want two clean, separate commits
+    - You need to leave debug code in your working dir but not commit it
+
+  How it works:
+
+    $ git add -p <file>
+
+    Git shows you each "hunk" (block of changes) and asks:
+
+    Stage this hunk [y,n,q,a,d,s,e,?]?
+
+    y = yes, stage this hunk
+    n = no, skip this hunk
+    q = quit (do not stage remaining hunks)
+    a = stage this and all remaining hunks
+    d = do not stage this or any remaining hunks
+    s = split this hunk into smaller hunks
+    e = manually edit this hunk (advanced but powerful)
+
+  Example scenario:
+
+    You edited practice_files/webapp/app.py and made two changes:
+      - Line 10: Fixed a bug in the route handler
+      - Line 45: Added a debug print statement
+
+    $ git add -p practice_files/webapp/app.py
+
+    @@ -8,6 +8,7 @@ def create_app():
+         # Shows hunk near line 10 (the bug fix)
+    Stage this hunk? y                     <-- YES, this is the fix
+
+    @@ -43,6 +44,7 @@ def task_list():
+         # Shows hunk near line 45 (debug print)
+    Stage this hunk? n                     <-- NO, this is debug junk
+
+  Result: only the bug fix is staged. You commit it cleanly.
+
+  After staging, verify with:
+    git diff --staged     <-- shows ONLY the bug fix
+    git diff              <-- shows ONLY the debug print (unstaged)
+
+  Commands:
+    git add -p [file]        Interactive hunk staging
+    git reset -p [file]      Interactive hunk UNstaging
+    git checkout -p [file]   Interactive hunk discarding
+    git stash -p             Interactive hunk stashing
+
+  LAZYGIT TIP:
+  In lazygit, partial staging is incredibly visual:
+    1. Navigate to a modified file in the Files panel
+    2. Press Enter to see the diff
+    3. Use arrow keys to select lines
+    4. Press Space to stage/unstage individual lines
+    5. Press "v" to toggle visual line selection mode
+  This is much more intuitive than the terminal git add -p flow.
+
+  NEOVIM TIP:
+  With fugitive.vim, run :Gdiffsplit to see a side-by-side diff.
+  You can stage individual hunks with "s" in the status window (:Git).
+  With gitsigns.nvim, you can stage hunks directly in your buffer
+  using :Gitsigns stage_hunk, or even stage visual selections.
+
+  TRY IT NOW:
+  > 1. Make two separate changes to the same file:
+  >      Open practice_files/webapp/app.py in your editor
+  >      Add a comment near the top: # TODO: add authentication
+  >      Add a comment near the bottom: # TODO: add rate limiting
+  >      Save the file.
+  >
+  > 2. Try partial staging:
+  >      git add -p practice_files/webapp/app.py
+  >    Stage the first hunk (y), skip the second (n).
+  >
+  > 3. Verify the partial stage:
+  >      git diff --staged    (shows only the first change)
+  >      git diff             (shows only the second change)
+  >
+  > 4. Clean up (unstage and restore):
+  >      git restore --staged practice_files/webapp/app.py
+  >      git restore practice_files/webapp/app.py
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Common Workflows
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Now let us put it all together with real-world workflows.
+
+  WORKFLOW A: Simple commit
+  -------------------------
+    1. Edit files in working directory
+    2. git add <files>          Stage the changes
+    3. git diff --staged        Review what you are about to commit
+    4. git commit -m "message"  Commit the staged snapshot
+
+  WORKFLOW B: Selective commit (multiple logical changes)
+  -------------------------------------------------------
+    1. Edit many files
+    2. git add -p               Stage only the relevant hunks
+    3. git diff --staged        Verify staged changes
+    4. git commit -m "fix: ..." Commit the first logical change
+    5. git add -p               Stage the next set of hunks
+    6. git commit -m "feat: ..." Commit the second logical change
+
+  WORKFLOW C: Oops, undo workflow
+  -------------------------------
+    Unstage a file:             git restore --staged <file>
+    Discard working changes:    git restore <file>
+    Undo last commit (keep):    git reset --soft HEAD~1
+    Undo last commit (unstage): git reset HEAD~1
+    Undo last commit (discard): git reset --hard HEAD~1  <-- DANGER!
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. Git has THREE areas: working directory (your files), staging area
+     (the index, your curated next-commit), and repository (committed
+     history).
+
+  2. The staging area is Git's killer feature. It lets you craft
+     precise commits by choosing exactly what to include, down to
+     individual lines within a file.
+
+  3. git status is your compass. Run it before and after every
+     operation. Learn to read both the long and short (-s) formats.
+
+  4. Data flow commands:
+       git add         Working dir --> Staging area
+       git commit      Staging area --> Repository
+       git restore     Staging area --> Working dir (discard changes)
+       git restore -S  Repository --> Staging area (unstage)
+
+  5. Diff commands compare different pairs of areas:
+       git diff            Working dir vs Staging area
+       git diff --staged   Staging area vs Repository
+       git diff HEAD       Working dir vs Repository
+
+  6. git add -p is one of the most powerful commands in Git. It lets
+     you stage individual hunks, enabling clean, logical commits even
+     when your working directory is messy.
+
+  7. The index is always populated -- it holds the full snapshot from
+     the last commit plus any staged changes. It is NOT a list of
+     "files to be committed."
+
+  8. .gitignore prevents untracked files from cluttering git status,
+     but it does NOT affect files that are already tracked.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  LAZYGIT TIP
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Lazygit makes the three areas visually obvious:
+    - Left panel: Files panel shows status icons (M, A, D, ??)
+    - Pressing Space on a file stages/unstages it
+    - Pressing Enter shows the diff
+    - Pressing "a" stages ALL files
+    - The Staging panel (when viewing a file) lets you stage by line
+
+  The three areas map directly to what you see:
+    - "Unstaged Changes" = Working dir vs Staging
+    - "Staged Changes" = Staging vs Repository
+    - Commit list = Repository
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  NEXT: Lesson 03 -- Commits, Refs, and HEAD
+  Now that you understand the three areas, we will dive deep into
+  commits themselves: what they contain, how branches are just
+  pointers, what HEAD really means, and the dreaded "detached HEAD"
+  state.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

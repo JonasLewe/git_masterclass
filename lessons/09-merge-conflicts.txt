@@ -1,0 +1,496 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 09: Merge Conflicts -- Fear No More
+==============================================================================
+
+  Merge conflicts are the thing that scares people away from Git. But here
+  is the secret: conflicts are not errors. They are Git asking you a
+  question: "Both sides changed the same thing -- which version do you
+  want?" Once you understand how to read and resolve them, conflicts
+  become routine.
+
+  In this lesson, you will learn why conflicts happen, how to read the
+  conflict markers, multiple resolution strategies, and how to use tools
+  like vimdiff to resolve them visually. Then you will practice on real
+  conflicting branches in this repository.
+
+  PREREQUISITE: Complete Lessons 07 and 08 first.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Why Conflicts Happen
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git's merge algorithm is smart. It can automatically combine changes
+  from two branches in most cases. A conflict only happens when:
+
+    BOTH branches changed the SAME lines in the SAME file.
+
+  Git cannot decide which version to keep, so it asks you.
+
+  SCENARIOS THAT DO NOT CONFLICT:
+
+    - Branch A changes file1.py, Branch B changes file2.py
+      --> Git combines both changes automatically.
+
+    - Branch A changes lines 1-10 of app.py, Branch B changes lines 50-60
+      --> Git combines both changes automatically.
+
+    - Branch A adds a new file, Branch B does not touch it
+      --> Git includes the new file automatically.
+
+  SCENARIOS THAT DO CONFLICT:
+
+    - Branch A changes line 15 of config.py to "DEBUG = True"
+      Branch B changes line 15 of config.py to "DEBUG = False"
+      --> CONFLICT: Git cannot pick one.
+
+    - Branch A deletes a file that Branch B modified
+      --> CONFLICT: modify/delete conflict.
+
+    - Branch A renames a file that Branch B also modified
+      --> May or may not conflict, depending on the changes.
+
+  IN THIS REPOSITORY:
+
+  We have two branches that both modify practice_files/webapp/models.py
+  in incompatible ways:
+
+    exercise/conflict-resolution        (percentage-based progress tracking)
+    exercise/conflict-resolution-theirs (enum-based status tracking)
+
+  Both branches forked from the same point (main at 7ef0c15) and changed
+  the same area of models.py. When you try to merge one into the other,
+  Git will report a conflict.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Reading Conflict Markers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When a conflict occurs, Git modifies the conflicting file to show both
+  versions. It uses special markers:
+
+    <<<<<<< HEAD
+    (your version -- the branch you're currently on)
+    =======
+    (their version -- the branch you're merging in)
+    >>>>>>> feature/branch-name
+
+  A real-world example from our models.py conflict:
+
+    <<<<<<< HEAD
+        progress = db.Column(db.Float, default=0.0)
+
+        def update_progress(self, value):
+            """Update task progress (0.0 to 100.0)."""
+            if 0.0 <= value <= 100.0:
+                self.progress = value
+    =======
+        status = db.Column(db.Enum('todo', 'in_progress', 'review', 'done'),
+                           default='todo')
+
+        def transition_status(self, new_status):
+            """Move task to a new status in the workflow."""
+            valid = {'todo', 'in_progress', 'review', 'done'}
+            if new_status in valid:
+                self.status = new_status
+    >>>>>>> exercise/conflict-resolution-theirs
+
+  BREAKING IT DOWN:
+
+    <<<<<<< HEAD                     Start of YOUR version (current branch)
+    ... your code ...                This is what's on your branch
+    =======                          Separator between the two versions
+    ... their code ...               This is what's on the incoming branch
+    >>>>>>> branch-name              End marker with the incoming branch name
+
+  THREE SECTIONS TO UNDERSTAND:
+
+    1. OURS   (between <<<<<<< and =======)   The current branch (HEAD)
+    2. THEIRS (between ======= and >>>>>>>)   The branch being merged
+    3. The SURROUNDING code is what Git was able to merge automatically
+
+  NESTED OR MULTIPLE CONFLICTS:
+
+  A single file can have multiple conflict regions. Each one has its own
+  set of <<<<<<< / ======= / >>>>>>> markers. You must resolve ALL of
+  them before the merge is complete.
+
+  DIFF3 FORMAT (recommended):
+
+  You can configure Git to show a THIRD section -- the common ancestor:
+
+  Commands:
+    git config --global merge.conflictstyle diff3
+
+  This produces:
+
+    <<<<<<< HEAD
+    (your version)
+    ||||||| merged common ancestors
+    (original version before either branch changed it)
+    =======
+    (their version)
+    >>>>>>> branch-name
+
+  The middle section (||||||| ) shows what the code looked like BEFORE
+  either branch changed it. This is incredibly helpful for understanding
+  what each side intended to do.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Resolution Strategies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You have several options when resolving a conflict:
+
+  STRATEGY 1: MANUAL RESOLUTION (most common)
+
+    Open the file, look at both versions, and edit it to what you want.
+    Remove all conflict markers (<<<<<<< , =======, >>>>>>>).
+
+    You might:
+    - Keep only your version
+    - Keep only their version
+    - Combine both versions
+    - Write something entirely new
+
+    Then:
+    Commands:
+      git add <file>             Mark the conflict as resolved
+      git commit                 Complete the merge
+
+  STRATEGY 2: ACCEPT OURS (keep your version for all conflicts in a file)
+
+    Commands:
+      git checkout --ours <file>       Replace file with YOUR version
+      git add <file>                   Mark as resolved
+
+  STRATEGY 3: ACCEPT THEIRS (keep their version for all conflicts in a file)
+
+    Commands:
+      git checkout --theirs <file>     Replace file with THEIR version
+      git add <file>                   Mark as resolved
+
+  STRATEGY 4: AUTO-RESOLVE ALL CONFLICTS (use with caution)
+
+    Commands:
+      git merge -X ours <branch>       Auto-pick ours on every conflict
+      git merge -X theirs <branch>     Auto-pick theirs on every conflict
+
+    This is a merge STRATEGY OPTION -- it resolves conflicts automatically
+    without stopping to ask you. Only use this when you are certain you want
+    one side to win everywhere.
+
+  STRATEGY 5: MERGE TOOLS (visual resolution)
+
+    Commands:
+      git mergetool                    Launch configured merge tool
+      git mergetool --tool=vimdiff     Use vimdiff specifically
+
+    More on this in the next section.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: git mergetool and vimdiff
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A merge tool gives you a visual, side-by-side view of the conflict
+  and lets you pick which changes to keep.
+
+  CONFIGURING A MERGE TOOL:
+
+  Commands:
+    git config --global merge.tool vimdiff
+    git config --global mergetool.keepBackup false
+
+  LAUNCHING THE MERGE TOOL:
+
+  Commands:
+    git mergetool                      Opens each conflicting file in turn
+
+  VIMDIFF LAYOUT (4 windows):
+
+    +-------------------+-------------------+-------------------+
+    |                   |                   |                   |
+    |   LOCAL (ours)    |   BASE (ancestor) |  REMOTE (theirs)  |
+    |                   |                   |                   |
+    +-------------------+-------------------+-------------------+
+    |                                                           |
+    |                    MERGED (result)                        |
+    |                                                           |
+    +-----------------------------------------------------------+
+
+    LOCAL   = your version (current branch, HEAD)
+    BASE    = common ancestor (before either branch changed it)
+    REMOTE  = their version (the branch being merged)
+    MERGED  = the result you are building (bottom window, edit this one)
+
+  VIMDIFF COMMANDS:
+
+    :diffget LO       Accept change from LOCAL (ours)
+    :diffget RE       Accept change from REMOTE (theirs)
+    :diffget BA       Accept change from BASE (original)
+    ]c                Jump to next conflict
+    [c                Jump to previous conflict
+    :wqa              Save all and quit (accept resolution)
+    :cq               Abort (cancel resolution for this file)
+
+  OTHER POPULAR MERGE TOOLS:
+
+    - VS Code:     git config --global merge.tool vscode
+                   git config --global mergetool.vscode.cmd \
+                     'code --wait --merge $REMOTE $LOCAL $BASE $MERGED'
+    - IntelliJ:    Built-in three-way merge tool
+    - Meld:        Free graphical merge tool (Linux)
+    - Beyond Compare: Commercial, very powerful
+    - Neovim diffview: Plugin that provides an enhanced merge view
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Aborting a Merge
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Changed your mind? Not ready to deal with the conflicts right now?
+  You can abort cleanly at any point during conflict resolution:
+
+  Commands:
+    git merge --abort              Cancel the merge entirely
+
+  This restores your working directory, staging area, and HEAD to the
+  pre-merge state. All conflict markers disappear. It works even after
+  you have partially resolved some files.
+
+  There is no shame in aborting. It is a safety net, not a failure.
+  Abort when the conflicts are more complex than expected, when you
+  realize you are merging the wrong branch, or when you need to plan.
+
+  USEFUL DIFF COMMANDS DURING A CONFLICT:
+
+  Commands:
+    git diff                       Shows unresolved conflict markers
+    git diff --ours                What we changed vs. the merge base
+    git diff --theirs              What they changed vs. the merge base
+    git diff --check               Warns about leftover conflict markers
+    git diff --cached              After "git add," shows the resolved result
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: The Merge Conflict Workflow (Step by Step)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Here is the complete workflow for handling a merge conflict:
+
+  STEP 1: Start the merge
+    $ git merge feature/branch
+    Auto-merging practice_files/webapp/models.py
+    CONFLICT (content): Merge conflict in practice_files/webapp/models.py
+    Automatic merge failed; fix conflicts and then commit the result.
+
+  STEP 2: See which files are conflicted
+    $ git status
+    On branch exercise/conflict-resolution
+    You have unmerged paths.
+      (fix conflicts and run "git commit")
+
+    Unmerged paths:
+      (use "git add <file>..." to mark resolution)
+            both modified:   practice_files/webapp/models.py
+
+  STEP 3: Open the file and resolve the conflict
+    Choose your approach:
+      a) Edit manually in your text editor
+      b) Use "git mergetool" for a visual tool
+      c) Use "git checkout --ours/--theirs" for a quick pick
+
+  STEP 4: Remove ALL conflict markers
+    Make sure no <<<<<<< , =======, or >>>>>>> lines remain.
+
+  STEP 5: Stage the resolved file
+    $ git add practice_files/webapp/models.py
+
+  STEP 6: Complete the merge
+    $ git commit
+    Git will pre-fill a merge commit message. Edit if desired.
+
+  STEP 7: Verify
+    $ git log --oneline --graph -5
+
+  COMMON MISTAKES:
+
+    x  Forgetting to remove conflict markers (code won't compile!)
+    x  Only resolving SOME conflict blocks in a file (must resolve all)
+    x  Running "git commit" before "git add" on resolved files
+    x  Panicking and deleting files instead of resolving conflicts
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Preventing Conflicts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  While conflicts are normal, you can minimize them:
+
+  1. MERGE MAIN INTO YOUR BRANCH FREQUENTLY:
+     The longer your branch lives without merging, the more likely
+     conflicts become. Run "git merge main" into your feature daily.
+
+  2. KEEP BRANCHES SHORT-LIVED:
+     Small, focused branches that live 1-3 days conflict less than
+     massive branches that live for weeks.
+
+  3. COMMUNICATE WITH YOUR TEAM:
+     If two people are editing the same file, coordinate. A quick
+     "I'm refactoring models.py this week" prevents surprises.
+
+  4. PREVIEW BEFORE MERGING:
+     Use "git merge --no-commit feature/branch" for a dry-run, inspect
+     with "git diff --cached," then abort or commit.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. CHALLENGE: Resolve the models.py Conflict              Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL: Merge exercise/conflict-resolution-theirs into
+        exercise/conflict-resolution and resolve the conflict in
+        practice_files/webapp/models.py.
+
+  BACKGROUND:
+
+  Two developers independently added task tracking to models.py:
+    - exercise/conflict-resolution: Added percentage-based PROGRESS tracking
+      (a float field from 0.0 to 100.0 with update_progress method)
+    - exercise/conflict-resolution-theirs: Added enum-based STATUS tracking
+      (todo/in_progress/review/done with transition_status method)
+
+  Both approaches modified the same area of models.py, so Git cannot
+  auto-merge them. You need to decide what the final version should be.
+
+  SETUP:
+
+  > 1. Switch to the exercise/conflict-resolution branch:
+  >      git switch exercise/conflict-resolution
+  >
+  > 2. Verify you are on the right branch:
+  >      git log --oneline -3
+  >    You should see:
+  >      60b3d40 feat: add progress tracking (percentage-based)
+  >      7ef0c15 Add .editorconfig for consistent formatting
+  >      ...
+
+  MERGE AND RESOLVE:
+
+  > 3. Attempt the merge:
+  >      git merge exercise/conflict-resolution-theirs
+  >    Git will report a conflict in practice_files/webapp/models.py.
+  >
+  > 4. Check the status:
+  >      git status
+  >    You'll see "both modified: practice_files/webapp/models.py"
+  >
+  > 5. Open the file and examine the conflict markers:
+  >      vim practice_files/webapp/models.py
+  >    (or use any editor -- VS Code, nano, etc.)
+  >
+  >    Look for <<<<<<< HEAD ... ======= ... >>>>>>> markers.
+  >
+  > 6. RESOLVE THE CONFLICT by choosing one of these approaches:
+  >
+  >    OPTION A - Keep BOTH features (recommended for this exercise):
+  >      Edit the file to include both the progress field AND the status
+  >      field. Remove all conflict markers. The Task model should have
+  >      both tracking mechanisms.
+  >
+  >    OPTION B - Keep only ours (progress tracking):
+  >      git checkout --ours practice_files/webapp/models.py
+  >
+  >    OPTION C - Keep only theirs (status tracking):
+  >      git checkout --theirs practice_files/webapp/models.py
+  >
+  >    OPTION D - Use the merge tool:
+  >      git mergetool
+  >
+  > 7. After resolving, stage the file:
+  >      git add practice_files/webapp/models.py
+  >
+  > 8. Complete the merge:
+  >      git commit
+  >    Accept or edit the merge commit message.
+
+  VERIFICATION:
+
+  > 9. Verify the merge succeeded:
+  >      git log --oneline --graph -5
+  >    You should see a merge commit with two parent lines.
+  >
+  > 10. Verify no conflict markers remain:
+  >       grep -n "<<<<<<" practice_files/webapp/models.py
+  >     This should return nothing.
+  >
+  > 11. (Optional) Check the final file looks correct:
+  >       cat practice_files/webapp/models.py
+
+  HINT: If you get overwhelmed by the conflict, remember you can always:
+        git merge --abort
+        ... take a breath, re-read the tutorial, and try again.
+
+  HINT: If you chose Option A (keep both), make sure the Python code is
+        syntactically valid. Both fields and methods should be properly
+        indented inside the Task class.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT: When a merge conflict occurs, lazygit shows conflicting files
+           in the status panel. Select the file and press 'e' to open it
+           in your editor, or use the built-in merge conflict resolver
+           which lets you pick hunks with arrow keys.
+
+  NEOVIM: With the diffview.nvim plugin, use :DiffviewOpen to see a
+          three-way merge view. The Fugitive plugin shows conflict files
+          in :Git status -- press 'dv' on a conflicting file to open a
+          three-way vimdiff.
+
+  RESET: To undo everything and try again:
+    git switch exercise/conflict-resolution
+    git reset --hard 60b3d40
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  9. TUTORIAL: Rerere (Reuse Recorded Resolution)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  If you resolve the same conflict repeatedly (common during rebases),
+  Git can remember your resolutions with "rerere":
+
+  Commands:
+    git config --global rerere.enabled true    Record conflict resolutions
+    git rerere status              Show files with recorded resolutions
+    git rerere diff                Show how rerere would resolve conflicts
+    git rerere forget <file>       Forget a recorded resolution
+
+  Once enabled, Git silently records how you resolve each conflict. If
+  the same conflict appears again, it auto-resolves using your previous
+  resolution. This is a "set it and forget it" feature.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. CONFLICTS ARE QUESTIONS, NOT ERRORS. Git is asking you to make a
+     decision because both sides changed the same lines. Stay calm.
+
+  2. LEARN TO READ THE MARKERS. Everything between <<<<<<< and ======= is
+     your version. Everything between ======= and >>>>>>> is theirs. Enable
+     diff3 style for the ancestor context too.
+
+  3. YOU HAVE OPTIONS. Manual editing, --ours, --theirs, merge tools --
+     pick the right approach for the situation. For complex conflicts,
+     merge tools with a three-way view are invaluable.
+
+  4. YOU CAN ALWAYS ABORT. "git merge --abort" returns you to the
+     pre-merge state. No harm done. No shame.
+
+  5. THE WORKFLOW IS: merge -> see conflicts -> resolve -> git add -> git
+     commit. Don't skip steps. Don't forget to remove ALL markers.
+
+  6. PREVENT CONFLICTS by merging main into your branch frequently,
+     keeping branches short-lived, and communicating with your team.
+
+  7. ENABLE RERERE to let Git remember your conflict resolutions and
+     auto-apply them if the same conflict appears again.
+
+  Congratulations! You now understand branching, merging, and conflict
+  resolution -- three of the most important skills in Git. These
+  fundamentals will serve you in every workflow, whether you use GitHub
+  Flow, GitFlow, trunk-based development, or anything else.

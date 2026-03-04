@@ -1,0 +1,379 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 13: Amend, Revert, and Reset
+==============================================================================
+
+  Everyone makes mistakes. You commit too early, write a bad commit message,
+  forget to add a file, or realize a whole series of commits was a wrong turn.
+
+  Git gives you a spectrum of tools for undoing work — from gentle corrections
+  to scorched-earth do-overs. Knowing WHICH tool to reach for (and when) is
+  what separates the confident developer from the one who clones a fresh copy
+  and starts over.
+
+  This lesson covers three essential undo mechanisms:
+
+    1. git commit --amend   Tweak your last commit (gentle)
+    2. git revert           Undo a commit by creating a NEW commit (safe)
+    3. git reset            Move the branch pointer backward (dangerous)
+
+  Let's start with the lightest touch and work our way up.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: git commit --amend — Fix Your Last Commit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  --amend lets you modify the most recent commit. It does NOT create a new
+  commit on top — it REPLACES the tip of your current branch.
+
+  Common uses:
+
+    a) Fix a typo in the commit message:
+
+       git commit --amend -m "Corrected commit message"
+
+    b) Add a forgotten file to the last commit:
+
+       git add forgotten_file.py
+       git commit --amend --no-edit      # keeps the original message
+
+    c) Remove a file that shouldn't have been committed:
+
+       git rm --cached secret.env
+       git commit --amend --no-edit
+
+  What actually happens under the hood:
+
+       Before amend            After amend
+       ~~~~~~~~~~~~            ~~~~~~~~~~~
+
+       A --- B --- C [HEAD]    A --- B --- C' [HEAD]
+                                            |
+                                     (C is replaced by C')
+                                     (C still exists as a dangling
+                                      commit until garbage collected)
+
+  IMPORTANT: --amend rewrites history. If you have already pushed the
+  original commit, you would need to force-push (git push --force), which
+  can cause problems for collaborators. Only amend commits that are LOCAL.
+
+  Commands:
+    git commit --amend                Amend with editor for new message
+    git commit --amend -m "msg"       Amend with inline message
+    git commit --amend --no-edit      Amend without changing message
+    git commit --amend --author="Name <email>"  Fix author info
+
+  TRY IT NOW:
+  > 1. Create a file and commit it:
+  >      echo "hello" > test.txt && git add test.txt
+  >      git commit -m "add tset.txt"
+  > 2. Notice the typo in "tset.txt"? Fix the message:
+  >      git commit --amend -m "add test.txt"
+  > 3. Check git log --oneline — only ONE commit, with the fixed message.
+  > 4. Now add another file to that same commit:
+  >      echo "world" > test2.txt && git add test2.txt
+  >      git commit --amend --no-edit
+  > 5. Run git show --stat HEAD — both files are now in the same commit.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: git revert — The Safe Undo
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git revert creates a NEW commit that is the exact INVERSE of a previous
+  commit. It does not remove history — it adds to it.
+
+       A --- B --- C --- D [HEAD]
+                         |
+                   (oops, C was bad)
+
+       git revert C
+
+       A --- B --- C --- D --- C' [HEAD]
+                                |
+                         (C' undoes everything C introduced)
+
+  This is the SAFEST way to undo work because:
+    - The original commit stays in the log (full audit trail)
+    - No history rewriting — safe even on shared branches
+    - Easy to undo the undo (revert the revert!)
+
+  Commands:
+    git revert <commit>              Revert a single commit (opens editor)
+    git revert <commit> --no-edit    Revert without opening editor
+    git revert <older>..<newer>      Revert a range of commits
+    git revert -m 1 <merge-commit>  Revert a merge commit (keep parent 1)
+
+  Handling conflicts during revert:
+    If the code has changed since the commit you're reverting, Git may
+    not be able to automatically compute the inverse. In that case:
+      1. Resolve conflicts manually
+      2. git add <resolved files>
+      3. git revert --continue
+
+    Or bail out:  git revert --abort
+
+  TRY IT NOW:
+  > 1. Create a chain of commits:
+  >      echo "line 1" > story.txt && git add story.txt && git commit -m "chapter 1"
+  >      echo "line 2" >> story.txt && git add story.txt && git commit -m "chapter 2"
+  >      echo "line 3" >> story.txt && git add story.txt && git commit -m "chapter 3"
+  > 2. Revert "chapter 2" (the middle commit):
+  >      git revert HEAD~1 --no-edit
+  > 3. Check git log --oneline — you have 4 commits, not 2.
+  > 4. Check the file: cat story.txt — notice Git tried to remove "line 2".
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: git reset — The Dangerous Undo
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git reset moves your branch pointer BACKWARD, effectively erasing commits
+  from the branch's history. There are three modes, and they differ in what
+  happens to the CHANGES from those erased commits.
+
+  To understand reset, you need to know Git's three "trees":
+
+    +-----------------+    git add     +----------------+   git commit   +------------+
+    | WORKING         | ------------> | STAGING AREA   | ------------> | REPOSITORY |
+    | DIRECTORY       |               | (Index)        |               | (HEAD)     |
+    +-----------------+               +----------------+               +------------+
+      Your files on                     Files staged                     Committed
+      disk as you                       and ready for                    snapshots
+      see them                          next commit                      (history)
+
+  Now, here is what each reset mode does:
+
+  ............................................................................
+  git reset --soft <commit>
+  ............................................................................
+
+    Moves HEAD back to <commit>. Changes from undone commits go to STAGING.
+    Working directory is untouched.
+
+    +-------------------+   +------------------+   +------------------+
+    | Working Directory |   | Staging Area     |   | Repository       |
+    |                   |   |                  |   |                  |
+    |   UNTOUCHED       |   |  HAS CHANGES     |   |  MOVED BACK      |
+    |                   |   |  (ready to        |   |  (commits gone)  |
+    |                   |   |   recommit)       |   |                  |
+    +-------------------+   +------------------+   +------------------+
+
+    USE CASE: "I want to redo my last few commits as a single commit."
+              The changes are already staged — just commit again.
+
+    Example:
+      git reset --soft HEAD~3     # undo last 3 commits
+      git commit -m "Combined"    # recommit as one
+
+  ............................................................................
+  git reset --mixed <commit>     (this is the DEFAULT)
+  ............................................................................
+
+    Moves HEAD back to <commit>. Changes from undone commits go to the
+    WORKING DIRECTORY (unstaged). Staging area is cleared.
+
+    +-------------------+   +------------------+   +------------------+
+    | Working Directory |   | Staging Area     |   | Repository       |
+    |                   |   |                  |   |                  |
+    |   HAS CHANGES     |   |  CLEARED         |   |  MOVED BACK      |
+    |   (unstaged)      |   |  (empty)         |   |  (commits gone)  |
+    |                   |   |                  |   |                  |
+    +-------------------+   +------------------+   +------------------+
+
+    USE CASE: "I want to undo commits and selectively re-stage files."
+              Changes are in your working directory — pick what to re-add.
+
+    Example:
+      git reset HEAD~2            # undo last 2 commits (--mixed is default)
+      git add file1.py            # re-add only what you want
+      git commit -m "Cleaned up"
+
+  ............................................................................
+  git reset --hard <commit>
+  ............................................................................
+
+    Moves HEAD back to <commit>. ALL changes are DESTROYED.
+    Working directory, staging area, and repository all match <commit>.
+
+    +-------------------+   +------------------+   +------------------+
+    | Working Directory |   | Staging Area     |   | Repository       |
+    |                   |   |                  |   |                  |
+    |   DESTROYED       |   |  DESTROYED       |   |  MOVED BACK      |
+    |   (matches HEAD)  |   |  (matches HEAD)  |   |  (commits gone)  |
+    |                   |   |                  |   |                  |
+    +-------------------+   +------------------+   +------------------+
+
+    USE CASE: "Burn it all. I want to go back to exactly how things were."
+
+    Example:
+      git reset --hard HEAD~3    # nuke last 3 commits completely
+      git reset --hard origin/main  # match the remote exactly
+
+    WARNING: --hard is the only reset mode that can cause DATA LOSS.
+    Uncommitted changes in your working directory will be gone forever.
+    (Committed changes can still be recovered via reflog — see Lesson 15.)
+
+  SUMMARY TABLE:
+  ..........................................................................
+  .  Mode       . HEAD moves? . Staging area    . Working directory       .
+  ..........................................................................
+  .  --soft     . YES         . Keeps changes   . Untouched              .
+  .  --mixed    . YES         . Clears          . Keeps changes          .
+  .  --hard     . YES         . Clears          . DESTROYS changes       .
+  ..........................................................................
+
+  Commands:
+    git reset --soft HEAD~N     Undo N commits, keep changes staged
+    git reset HEAD~N            Undo N commits, unstage changes (--mixed)
+    git reset --hard HEAD~N     Undo N commits, destroy all changes
+    git reset --hard <commit>   Jump to specific commit, destroy everything
+    git reset HEAD <file>       Unstage a file (without undoing commits)
+
+  TRY IT NOW:
+  > 1. Create three quick commits:
+  >      echo "a" > a.txt && git add a.txt && git commit -m "add a"
+  >      echo "b" > b.txt && git add b.txt && git commit -m "add b"
+  >      echo "c" > c.txt && git add c.txt && git commit -m "add c"
+  > 2. Try --soft:
+  >      git reset --soft HEAD~1
+  >      git status              # c.txt is staged, ready to recommit
+  >      git commit -m "add c (recommitted)"
+  > 3. Try --mixed:
+  >      git reset HEAD~1
+  >      git status              # c.txt is unstaged (modified/untracked)
+  >      git add c.txt && git commit -m "add c (again)"
+  > 4. Try --hard:
+  >      git reset --hard HEAD~1
+  >      ls                      # c.txt is GONE
+  >      git log --oneline       # commit is GONE
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: When to Use Revert vs. Reset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  This is one of the most frequently asked questions. Here is the rule:
+
+    +----------------------------+------------------------------------------+
+    | Situation                  | Use                                      |
+    +----------------------------+------------------------------------------+
+    | Commit is already pushed / | git revert                               |
+    | shared with others         | (adds a new commit, safe for everyone)   |
+    +----------------------------+------------------------------------------+
+    | Commit is LOCAL only (not  | git reset                                |
+    | pushed, not shared)        | (rewrites history, cleaner result)       |
+    +----------------------------+------------------------------------------+
+    | You want an audit trail    | git revert                               |
+    | of what was undone         | (the undo is visible in history)         |
+    +----------------------------+------------------------------------------+
+    | You want a clean history   | git reset                                |
+    | with no trace of mistakes  | (mistakes vanish from the log)           |
+    +----------------------------+------------------------------------------+
+
+  Think of it this way:
+
+    revert = "I acknowledge this happened, but I'm undoing it."
+    reset  = "This never happened."
+
+  On shared branches (main, develop), ALWAYS prefer revert.
+  On your own feature branch before pushing, reset is fine.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. CHALLENGE: Reset Practice                              Difficulty: ***
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You'll use the pre-built exercise branch that has 6 commits: 3 setup
+  commits (a base to keep) and 3 commits you need to undo using each of
+  the three reset modes.
+
+  GOAL:
+    Practice all three reset modes (--soft, --mixed, --hard) on real
+    commits and observe the different effects on the working directory,
+    staging area, and commit history.
+
+  SETUP:
+    git checkout exercise/reset-practice
+    git log --oneline
+    # You should see 6 commits. The last 3 are the ones to undo.
+    # The tag exercise/reset-practice-start marks the beginning state.
+
+  TASKS:
+    Part A — Soft Reset:
+      1. Run: git reset --soft HEAD~1
+      2. Run: git status — observe that changes are STAGED
+      3. Run: git log --oneline — the last commit is gone
+      4. Recommit with: git commit -m "recommitted after soft reset"
+
+    Part B — Mixed Reset:
+      1. First, reset to the tag to start fresh:
+           git reset --hard exercise/reset-practice-start
+      2. Run: git reset HEAD~1        (--mixed is the default)
+      3. Run: git status — observe that changes are UNSTAGED
+      4. Run: git log --oneline — the last commit is gone
+
+    Part C — Hard Reset:
+      1. First, reset to the tag again:
+           git reset --hard exercise/reset-practice-start
+      2. Run: git reset --hard HEAD~1
+      3. Run: git status — working directory is CLEAN
+      4. Run: git log --oneline — the commit AND its changes are gone
+      5. Verify: the files from that commit are no longer on disk
+
+  HINT:
+    After each reset, compare three things:
+      - git log --oneline   (what commits exist?)
+      - git status           (staged? unstaged? clean?)
+      - ls                   (what files are on disk?)
+    These three checks will make the difference crystal clear.
+
+  SOLUTION: See solutions/hints.md
+
+  LAZYGIT:
+    In lazygit, you can soft/mixed/hard reset by navigating to a commit
+    in the log panel and pressing 'g' to open the reset menu. Choose
+    the mode from the popup.
+
+  NEOVIM:
+    With the Neogit plugin (:Neogit), you can view the log and reset
+    to any commit. With Fugitive, use :Git reset --soft HEAD~1, etc.
+
+  RESET:
+    To return to the starting state at any point:
+      git checkout exercise/reset-practice
+      git reset --hard exercise/reset-practice-start
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git commit --amend replaces the last commit. Use it for quick fixes
+     to your most recent commit BEFORE pushing.
+
+  2. git revert is the SAFE undo — it creates a new commit that undoes
+     an old one. Use it on shared/public branches. It preserves history.
+
+  3. git reset is the DANGEROUS undo — it moves the branch pointer
+     backward, effectively erasing commits from history.
+
+  4. The three reset modes:
+       --soft   Changes stay staged (ready to recommit)
+       --mixed  Changes stay in working directory (unstaged) — DEFAULT
+       --hard   Changes are DESTROYED (data loss risk!)
+
+  5. Golden rule: use revert on pushed/shared commits, use reset on
+     local-only commits.
+
+  6. Even --hard reset can be recovered from using git reflog
+     (covered in Lesson 15), but DON'T rely on it as a safety net.
+
+  7. Remember the mental model of Git's three trees:
+     Working Directory -> Staging Area -> Repository (HEAD)
+     Each reset mode determines how far back the "undo" reaches
+     through these three areas.
+
+==============================================================================
+  END OF LESSON 13
+==============================================================================

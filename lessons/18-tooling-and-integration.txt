@@ -1,0 +1,540 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 18: Tooling and Integration
+==============================================================================
+
+  You now have a deep understanding of Git's commands, data model, and
+  workflows. This final lesson multiplies your effectiveness with tools
+  that wrap, extend, and enhance Git: terminal UIs, editor integrations,
+  better diffs, graph visualization, commit signing, and Git hooks.
+
+  This is the most reference-heavy lesson. Bookmark it and return when
+  setting up a new machine or project.
+
+  Prerequisites: All previous lessons (1-17).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: lazygit -- A Full Terminal UI for Git
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  lazygit makes complex operations visual and interactive. If you spend
+  significant time in the terminal, it will transform your workflow.
+
+  Installation:
+    Arch/CachyOS:  pacman -S lazygit
+    macOS:         brew install lazygit
+
+  The Interface (5 main panels, navigated with Tab or number keys):
+    1. Status       Current branch, repo info
+    2. Files        Staged/unstaged/untracked changes
+    3. Branches     Local branches, remotes, tags
+    4. Commits      Commit history
+    5. Stash        Stash entries
+
+  Navigation:
+    j/k            Move up/down         Enter    Expand/view details
+    Tab / 1-5      Switch panels        ?        Show all keybindings
+    h/l            Switch sub-tabs      q        Quit
+
+  Staging Hunks and Lines (Files panel -- where lazygit shines):
+    Space           Stage/unstage current FILE
+    Enter           Open file diff (view hunks and lines)
+    Space (in diff) Stage/unstage current HUNK
+    v               Start visual line selection
+    Space (visual)  Stage/unstage selected LINES
+    a               Stage/unstage ALL files
+    d               Discard changes        e      Edit file in $EDITOR
+
+  Interactive Rebase (Commits panel -- no more editing todo files):
+    e               Start interactive rebase from this commit
+    r               Reword commit message
+    s               Squash into commit above
+    f               Fixup (squash, discard message)
+    d               Drop commit
+    ctrl+j/ctrl+k   Move commit up/down
+    m               Continue rebase
+
+  Conflict Resolution:
+    Navigate to conflicted file, press Enter.
+    Arrow keys     Move between conflict markers
+    Space          Choose current section (ours/theirs)
+    b              Choose both
+
+  Configuration (~/.config/lazygit/config.yml):
+
+    gui:
+      showIcons: true
+    git:
+      paging:
+        colorArg: always
+        pager: delta --dark --paging=never
+      autoFetch: true
+    os:
+      editCommand: 'nvim'
+
+  The pager setting integrates delta (Section 3) into lazygit.
+
+  TRY IT NOW:
+  > 1. Install: pacman -S lazygit
+  > 2. Run: lazygit -- explore panels, press ? on each.
+  > 3. Make a small change. In Files panel, press Enter on the file.
+  >    Try staging hunks with Space, lines with v + Space.
+  > 4. In Commits panel, press r on a commit to practice rewording.
+  >    Press Escape to cancel.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: fugitive.vim / neogit -- Git Inside Neovim
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  fugitive.vim (Tim Pope) -- the gold standard Vim Git plugin:
+
+    :Git                  Interactive status. s=stage, u=unstage,
+                          ==toggle diff, cc=commit, X=discard.
+    :Git blame            Side-split blame. Enter on a line = show commit.
+    :Git log              Browse history. Enter = view diff.
+    :Gdiffsplit           Vimdiff vs staged/HEAD. ]c/[c navigate changes.
+                          :diffget/:diffput to resolve.
+    :Gdiffsplit main      Diff against a specific branch.
+    :Gread                Replace buffer with Git version (checkout file).
+    :Gwrite               Stage current file (git add).
+    :GBrowse              Open file on GitHub (needs vim-rhubarb).
+
+  neogit (Magit for Neovim):
+    :Neogit               Main status buffer. Tab=expand inline diffs.
+    s=stage, u=unstage, cc=commit, pp=push, FF=pull, rr=rebase, ZZ=stash.
+
+  diffview.nvim (companion to neogit):
+    :DiffviewOpen                All changed files + diffs in a tabpage
+    :DiffviewOpen main...HEAD    Compare branches (PR review in Neovim)
+    :DiffviewFileHistory %       History of current file
+
+  gitsigns.nvim (inline Git status in sign column):
+    ]c / [c              Jump between hunks
+    <leader>hs           Stage hunk
+    <leader>hu           Undo stage hunk
+    <leader>hb           Inline blame for current line
+
+  TRY IT NOW:
+  > 1. Open this repo in Neovim. Try :Git (fugitive) or :Neogit.
+  > 2. Open any file, run :Git blame to see annotations.
+  > 3. Try :Gdiffsplit main or :DiffviewOpen for visual diffs.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: delta -- Beautiful Diffs in the Terminal
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  delta replaces Git's default diff output with syntax-highlighted,
+  side-by-side, line-numbered diffs.
+
+  Installation:
+    Arch/CachyOS:  pacman -S git-delta
+    macOS:         brew install git-delta
+
+  Configuration (add to ~/.gitconfig):
+
+    [core]
+        pager = delta
+    [interactive]
+        diffFilter = delta --color-only
+    [delta]
+        navigate = true
+        side-by-side = true
+        line-numbers = true
+        syntax-theme = Dracula
+    [merge]
+        conflictstyle = diff3
+    [diff]
+        colorMoved = default
+
+  What this gives you:
+    git diff       Syntax-highlighted, side-by-side, line-numbered
+    git show       Same beautiful rendering
+    git log -p     Enhanced diffs in log
+    git add -p     Highlighted interactive staging
+
+  The [merge] conflictstyle = diff3 shows the "base" version in
+  conflict markers, making resolution much easier.
+
+  Key delta flags:
+    --side-by-side       Two-column layout
+    --line-numbers       Show line numbers
+    --navigate           n/N to jump between files
+    --syntax-theme       bat/syntect theme name
+    --hyperlinks         Clickable file paths (in supported terminals)
+
+  TRY IT NOW:
+  > 1. Install: pacman -S git-delta
+  > 2. Add the config above to ~/.gitconfig.
+  > 3. Run: git diff HEAD~1 -- beautiful side-by-side output.
+  > 4. Run: git log -p -1 -- enhanced commit diff.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Git Graph Aliases and Visualization
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A good log alias is worth its weight in gold. Add to ~/.gitconfig:
+
+    [alias]
+        lg = log --oneline --graph --all --decorate
+        lgd = log --graph --all --decorate \
+              --format=format:'%C(bold blue)%h%C(reset) - %C(bold green)(%ar)%C(reset) %C(white)%s%C(reset) %C(dim white)- %an%C(reset)%C(auto)%d%C(reset)'
+        lgb = log --oneline --graph --decorate
+        l20 = log --oneline -20
+        lgf = log --oneline --stat
+        recent = branch --sort=-committerdate \
+                 --format='%(committerdate:relative)\t%(refname:short)'
+
+  The lgd format explained:
+    %C(bold blue)%h     Short hash in blue
+    %C(bold green)(%ar) Relative date in green
+    %C(white)%s         Subject in white
+    %C(dim white)- %an  Author name, dimmed
+    %C(auto)%d          Branch/tag decorations
+
+  Third-party tools:
+    tig       ncurses Git browser. Install: pacman -S tig
+              Usage: tig, tig log, tig blame <file>
+    gitk      Built-in Tk GUI (old but functional)
+
+  TRY IT NOW:
+  > 1. Add the lg and lgd aliases to ~/.gitconfig.
+  > 2. Run: git lg -- compact, colorful graph of all branches.
+  > 3. Run: git lgd -- same graph, more detail.
+  > 4. If tig is installed: tig --all (navigate with j/k, Enter to view).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Signing Commits with GPG or SSH
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Commit signing proves authorship and integrity. GitHub shows a
+  "Verified" badge. Many organizations require it.
+
+  Option A: GPG Signing
+    gpg --full-generate-key                   Generate key (RSA 4096)
+    gpg --list-secret-keys --keyid-format=long Find key ID
+    git config --global user.signingkey <KEY_ID>
+    git config --global commit.gpgsign true
+    gpg --armor --export <KEY_ID>             Export for GitHub upload
+
+  Option B: SSH Signing (simpler, recommended)
+    git config --global gpg.format ssh
+    git config --global user.signingkey ~/.ssh/id_ed25519.pub
+    git config --global commit.gpgsign true
+
+    # For local verification:
+    echo "$(git config user.email) $(cat ~/.ssh/id_ed25519.pub)" \
+        > ~/.config/git/allowed_signers
+    git config --global gpg.ssh.allowedSignersFile \
+        ~/.config/git/allowed_signers
+
+  With commit.gpgsign = true, every commit is signed automatically.
+
+  Commands:
+    git log --show-signature          Show signature info
+    git verify-commit <hash>          Verify a commit
+    git verify-tag <tag>              Verify a tag
+
+  Troubleshooting "gpg failed to sign":
+    - Ensure gpg-agent runs: gpgconf --launch gpg-agent
+    - Add to shell profile: export GPG_TTY=$(tty)
+    - For SSH: ensure ssh-agent has your key loaded
+
+  TRY IT NOW:
+  > 1. Check: git config --global commit.gpgsign
+  > 2. If you have an SSH key, set up SSH signing (Option B above).
+  > 3. Check a tag: git tag -v v1.0.0 (shows "no signature" if unsigned).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Git Hooks -- Automating Quality Checks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Hooks are scripts in .git/hooks/ that Git runs at specific points.
+  They are not tracked by Git (not shared via clone by default).
+
+  Most Useful Hooks:
+
+    pre-commit        Before commit. Lint, format, run tests.
+                      Exit non-zero to abort.
+    commit-msg        After writing message. Enforce format.
+    pre-push          Before push. Run test suite, block push to main.
+    post-checkout     After checkout. Rebuild, update deps.
+    post-merge        After merge. Reinstall if lockfile changed.
+
+  Example: pre-commit preventing commits to main:
+
+    #!/bin/sh
+    branch=$(git symbolic-ref --short HEAD)
+    if [ "$branch" = "main" ]; then
+        echo "ERROR: Do not commit directly to main!"
+        exit 1
+    fi
+
+  Example: commit-msg enforcing conventional commits:
+
+    #!/bin/sh
+    MSG=$(head -1 "$1")
+    if ! echo "$MSG" | grep -qE \
+        '^(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .+'; then
+        echo "ERROR: Use conventional commits format."
+        echo "  type(scope): description"
+        echo "  Types: feat, fix, docs, style, refactor, test, chore"
+        exit 1
+    fi
+
+  Example: pre-push running tests:
+
+    #!/bin/sh
+    echo "Running tests..."
+    npm test || { echo "Tests failed. Push aborted."; exit 1; }
+
+  Sharing Hooks (3 approaches):
+
+  1. core.hooksPath -- store hooks in a tracked directory:
+       git config core.hooksPath .githooks
+
+  2. pre-commit framework (https://pre-commit.com):
+       # .pre-commit-config.yaml
+       repos:
+         - repo: https://github.com/pre-commit/pre-commit-hooks
+           rev: v4.5.0
+           hooks:
+             - id: trailing-whitespace
+             - id: end-of-file-fixer
+       # Install: pre-commit install
+
+  3. Husky (JavaScript):
+       npm install husky --save-dev
+       npx husky init
+       echo "npm test" > .husky/pre-commit
+
+  Skipping hooks (escape hatch):
+    git commit --no-verify
+    git push --no-verify
+
+  TRY IT NOW:
+  > 1. List hook templates: ls .git/hooks/
+  > 2. Create the pre-commit hook above, chmod +x .git/hooks/pre-commit
+  > 3. Try committing on main -- rejected.
+  > 4. Switch to a branch -- commit succeeds.
+  > 5. Clean up: rm .git/hooks/pre-commit
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Advanced Git Configuration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Your ~/.gitconfig is the single most impactful file for daily Git.
+  Battle-tested reference:
+
+    [core]
+        editor = nvim
+        pager = delta
+        autocrlf = input
+        excludesfile = ~/.gitignore_global
+    [init]
+        defaultBranch = main
+    [diff]
+        algorithm = histogram      # Better diffs than default Myers
+        colorMoved = default
+    [merge]
+        conflictstyle = diff3
+    [rerere]
+        enabled = true             # Remember conflict resolutions
+    [pull]
+        rebase = true
+    [push]
+        default = current
+        autoSetupRemote = true     # Auto -u on first push (Git 2.37+)
+    [fetch]
+        prune = true
+
+  Key Aliases:
+
+    [alias]
+        st = status -sb
+        co = checkout
+        sw = switch
+        ci = commit
+        amend = commit --amend --no-edit
+        unstage = reset HEAD --
+        last = log -1 HEAD --stat
+        pushf = push --force-with-lease
+        undo = reset --soft HEAD~1
+        wip = "!git add -A && git commit -m 'chore: wip [skip ci]'"
+        branches = branch --sort=-committerdate \
+                   --format='%(committerdate:relative)\t%(refname:short)'
+        contributors = shortlog -sn --all
+
+  Notable Settings:
+
+    push.autoSetupRemote = true (Git 2.37+): first "git push" on any
+    new branch auto-sets tracking. No more "git push -u origin branch."
+
+    diff.algorithm = histogram: produces more intuitive diffs than the
+    default Myers algorithm, especially for code.
+
+    rerere.enabled: "Reuse Recorded Resolution." Git remembers how you
+    resolved conflicts and auto-applies the same fix next time.
+
+  TRY IT NOW:
+  > 1. Check your config: git config --list --show-origin
+  > 2. Verify: git config diff.algorithm
+  >            git config push.autoSetupRemote
+  >            git config rerere.enabled
+  > 3. Add any missing settings from the reference above.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: fzf Integration -- Fuzzy Finding Everything
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  fzf supercharges Git. Add these functions to ~/.zshrc or ~/.bashrc:
+
+  Fuzzy checkout branch:
+    fco() {
+      local branch
+      branch=$(git branch --all | fzf --height=20% --reverse \
+               | sed 's/^..//' | sed 's|remotes/origin/||')
+      [ -n "$branch" ] && git checkout "$branch"
+    }
+
+  Fuzzy log browser with preview:
+    flog() {
+      git log --oneline --graph --all --color=always |
+        fzf --ansi --no-sort --reverse \
+            --preview 'git show --color=always \
+                       $(echo {} | grep -o "[a-f0-9]\{7,\}" | head -1)'
+    }
+
+  Fuzzy add (select files to stage):
+    fadd() {
+      local files
+      files=$(git status --short \
+              | fzf --multi --preview 'git diff --color=always {2}' \
+              | awk '{print $2}')
+      [ -n "$files" ] && echo "$files" | xargs git add && git status -sb
+    }
+
+  TRY IT NOW:
+  > 1. Install: pacman -S fzf
+  > 2. Add fco to your shell config and source it.
+  > 3. Run: fco -- type a branch name, fzf narrows in real time.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  9. TUTORIAL: Other Essential Tools
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git-absorb: Automatic fixup commits.
+    Stage changes, run "git absorb" -- it figures out which commit each
+    change belongs to and creates fixup! commits. Then:
+      git rebase -i --autosquash
+    Install: cargo install git-absorb
+
+  git-worktree: Multiple working directories.
+    Work on multiple branches simultaneously without stashing:
+      git worktree add ../feature-branch feature-branch
+      git worktree list
+      git worktree remove <path>
+    Perfect for reviewing a PR while coding on your own branch.
+
+  bat: Better cat, with syntax highlighting.
+    Install: pacman -S bat
+    Delta uses bat's themes for syntax highlighting.
+
+  tig: ncurses Git browser.
+    Install: pacman -S tig
+    Usage: tig, tig log, tig blame <file>
+
+  TRY IT NOW:
+  > 1. Try git worktree:
+  >      git worktree add /tmp/masterclass-wt main
+  >      ls /tmp/masterclass-wt
+  >      git worktree remove /tmp/masterclass-wt
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  10. REFERENCE: Mapping Lesson Concepts to Tools
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  +---------------------------+-------------+---------------------+
+  | Operation                 | Git CLI     | Best Tool           |
+  +---------------------------+-------------+---------------------+
+  | View status               | git status  | lazygit (panel 2)   |
+  | Stage files               | git add     | lazygit (Space)     |
+  | Stage hunks/lines         | git add -p  | lazygit (v + Space) |
+  | Commit                    | git commit  | lazygit (c)         |
+  | View diff                 | git diff    | delta + lazygit     |
+  | View log/graph            | git log     | git lgd / tig       |
+  | Interactive rebase        | git rebase  | lazygit (commits)   |
+  | Resolve conflicts         | manual edit | lazygit / neogit    |
+  | Blame                     | git blame   | :Git blame (fugit.) |
+  | Branch management         | git branch  | lazygit / fco       |
+  | File history              | git log --  | :DiffviewFileHist.  |
+  | Stash management          | git stash   | lazygit (panel 5)   |
+  | PR review (diff)          | git diff    | :DiffviewOpen       |
+  | Search history            | git log -S  | tig / flog          |
+  | Cherry-pick               | git cherry  | lazygit (c)         |
+  | Force push safely         | git push    | git pushf alias     |
+  | Sign commits              | git commit  | gpg/ssh auto-sign   |
+  | Enforce conventions       | manual      | pre-commit hooks    |
+  | Fuzzy-find branches       | git branch  | fco (fzf)           |
+  | Multiple working dirs     | worktree    | git worktree        |
+  +---------------------------+-------------+---------------------+
+
+  The Recommended Stack (terminal-first workflow):
+
+    1. lazygit          Daily operations, staging, rebasing
+    2. delta            All diff rendering (CLI + lazygit pager)
+    3. neogit/fugitive  In-editor Git inside Neovim
+    4. gitsigns.nvim    Inline hunk staging and blame
+    5. fzf functions    Quick branch switching, commit browsing
+    6. tig              Deep history exploration
+    7. pre-commit       Automated quality hooks
+    8. SSH signing      Commit verification
+    9. git aliases      lg, lgd, pushf, st, undo, wip
+    10. bat             File viewing (powers delta's syntax themes)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. lazygit transforms Git workflow. Staging hunks/lines, interactive
+     rebase, and conflict resolution become visual and intuitive.
+
+  2. fugitive.vim and neogit bring Git into Neovim. Use :Git blame,
+     :Gdiffsplit, :DiffviewOpen for in-editor review.
+
+  3. delta replaces default diff output with syntax-highlighted,
+     side-by-side diffs. Configure as global pager and in lazygit.
+
+  4. Git aliases (lg, lgd, pushf) save hundreds of keystrokes daily.
+
+  5. Commit signing (GPG or SSH) proves authorship. SSH signing is
+     simpler and works with GitHub's "Verified" badge.
+
+  6. Git hooks automate quality: pre-commit for linting, commit-msg
+     for format, pre-push for tests. Share via core.hooksPath or
+     the pre-commit framework.
+
+  7. Advanced config (histogram diff, rerere, autoSetupRemote) makes
+     Git smarter. Review Section 7 regularly.
+
+  8. fzf integration enables fuzzy-finding branches, commits, and
+     files with live previews.
+
+  9. git-worktree lets you work on multiple branches simultaneously.
+
+  10. Tools are force multipliers, not replacements. Understand the
+      commands first (Lessons 1-17), then layer tools on top. When
+      something goes wrong, the CLI is always your escape hatch.
+
+==============================================================================
+  End of Lesson 18 -- This concludes the Git Masterclass
+==============================================================================
