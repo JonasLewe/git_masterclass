@@ -1,0 +1,21 @@
+checkout -- moves the head
+			(you can either checkout a branch or a single
+			commit, but beware: if checking out a commit you'll end up
+			in a detached head state and all future changes which are 
+			not corresponding to a new branch will be orphaned)
+reset    -- moves a branch (updates the commit it points to)
+			options: --soft: this leaves everything in the staging area 
+							 and allows e.g. for compressing some later
+							 commits into a single one.
+					 --mixed (default option): this leaves all changes 
+					 		 in the working tree, but removes them from
+							 the staging area. This is helpful if you e.g.
+							 want to recommit files split up in different 
+							 commits
+					 --hard: this basically removes all changes after a
+					 		 certain commit, leaving them as orpaned.
+revert   -- this is a non destructive method to "revert" to an earlier
+			commit, by adding a new commit with the reverted changes.
+rebase   -- this adds commits to another branch by appending new commits
+reflog   -- # i heard that this can recover basically anything from 
+			# orphaned files, but I don't know how to do this
