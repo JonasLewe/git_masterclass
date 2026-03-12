@@ -76,6 +76,7 @@ commit-by-commit across the history of this repo.
 | 16 | [Remotes, Fetch, Push](lessons/16-remotes-fetch-push.txt) | Remote operations, tracking branches |
 | 17 | [Collaboration Workflows](lessons/17-collaboration-workflows.txt) | GitHub Flow, Gitflow, trunk-based, PRs |
 | 18 | [Tooling & Integration](lessons/18-tooling-and-integration.txt) | lazygit, fugitive, delta, hooks, signing |
+| 19 | [lazygit Deep Dive](lessons/19-lazygit-deep-dive.txt) | Custom patches, bisect, worktrees, undo/redo, config |
 
 ## Repository Structure
 

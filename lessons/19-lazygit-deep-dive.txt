@@ -1,0 +1,975 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 19: lazygit Deep Dive
+==============================================================================
+
+  Lesson 18 introduced lazygit as part of the tooling overview. This lesson
+  goes deep. You will learn lazygit's advanced workflows end-to-end:
+  custom patches, bisect, submodules, worktrees, undo/redo, bulk operations,
+  and configuration that makes it truly yours.
+
+  This lesson assumes you already understand the Git operations themselves
+  (reset, rebase, cherry-pick, stash, reflog, etc.) and want to learn how
+  to execute them faster through lazygit's interface.
+
+  Prerequisites: Lessons 1–18, lazygit installed (pacman -S lazygit).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Orientation — Das mentale Modell
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  lazygit ist im Kern eine Zustandsmaschine über fünf Panels. Jedes Panel
+  hat einen eigenen Kontext, eigene Keybindings und eigene Subviews.
+
+  Panels (Tab oder 1–5):
+
+    ┌──────────┬──────────────────────────────────┐
+    │ 1 Status │  Branch, Upstream, aktuelles Repo│
+    │ 2 Files  │  Working dir Änderungen          │
+    │ 3 Branch │  Lokale Branches, Remotes, Tags  │
+    │ 4 Commits│  Commit-Log des aktuellen Branch │
+    │ 5 Stash  │  Alle Stash-Einträge             │
+    └──────────┴──────────────────────────────────┘
+    │ Unten: Main View (Diff, Patch, Merge-Inhalt)│
+    └──────────────────────────────────────────────┘
+
+  Das untere Panel (Main View) ist kontextabhängig — es zeigt immer den
+  Inhalt des aktuell ausgewählten Elements oben. Das ist der Schlüssel:
+  Navigation oben steuert, was unten angezeigt wird.
+
+  Globale Keybindings (funktionieren überall):
+
+    ?              Alle Keybindings für aktuelles Panel
+    x              Menü mit allen verfügbaren Aktionen
+    [ / ]          Zwischen Tabs im aktuellen Panel wechseln
+    { / }          Zwischen Diff-Tabs im Main View wechseln
+    + / -          Diff-Kontext vergrößern/verkleinern (mehr Zeilen)
+    z              Undo (letzte Git-Aktion rückgängig machen!)
+    ctrl+z         Redo
+    @              Command Log öffnen (zeigt ausgeführte Git-Befehle)
+    :              Custom Git-Befehl ausführen
+    W              Diff-Modus: zwei Commits vergleichen
+    ctrl+s         Filtern / Suche im aktuellen Panel
+
+  TIPP: Der Command Log (@) ist dein bester Freund beim Lernen.
+  Jede Aktion in lazygit wird als Git-Befehl protokolliert — so siehst
+  du genau, was unter der Haube passiert.
+
+  TRY IT NOW:
+  > 1. Öffne lazygit in diesem Repo
+  > 2. Drücke @ — der Command Log zeigt die letzten Git-Befehle
+  > 3. Navigiere zu jedem Panel und drücke ? um die Keybindings zu sehen
+  > 4. Drücke x in verschiedenen Panels — das Kontextmenü zeigt ALLE
+  >    verfügbaren Aktionen, auch die weniger offensichtlichen
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Staging-Meisterklasse — Hunks, Lines, Ranges
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Staging ist der häufigste Workflow und lazygit's größte Stärke gegenüber
+  der CLI. Hier geht es über die Basics hinaus.
+
+  Im Files Panel:
+
+    Space          Stage/Unstage ganzes File
+    a              Stage/Unstage ALLE Files
+    Enter          File öffnen → in den Staging-View wechseln
+    e              File im $EDITOR öffnen (Neovim)
+    d              Changes verwerfen (ACHTUNG: unwiderruflich!)
+    D              Discard-Menü (mit Optionen wie "discard all")
+    o              File im Default-Programm öffnen
+    c              Commit (staged files)
+    A              Amend letzten Commit (staged changes hinzufügen)
+    C              Commit mit $EDITOR für die Nachricht
+
+  Im Staging View (nach Enter auf einem File):
+
+    ┌─ Staged Changes ──┬── Unstaged Changes ──┐
+    │                    │  @@ -10,7 +10,8 @@   │
+    │                    │   import os            │
+    │                    │  -old_line             │
+    │                    │  +new_line             │
+    │                    │  +another_new_line     │
+    │                    │   context              │
+    └────────────────────┴───────────────────────┘
+
+    Tab            Zwischen Staged/Unstaged wechseln
+    Space          Aktuellen Hunk stagen/unstagen
+    v              Visual Mode — Zeilen auswählen
+    Space (visual) Ausgewählte Zeilen stagen/unstagen
+    a              Alles im File stagen/unstagen
+    e              File bearbeiten
+    Escape         Zurück zum Files Panel
+    ←  / →         Zwischen Staged/Unstaged Seite wechseln
+
+  FORTGESCHRITTENES SZENARIO: Du hast in einer Datei drei Änderungen
+  gemacht — ein Bugfix, ein Refactoring und ein neues Feature. Du willst
+  drei separate Commits daraus machen:
+
+    1. Enter auf dem File → Staging View
+    2. Navigiere zum ersten Hunk (Bugfix)
+    3. Falls der Hunk zu groß ist: v → nur die Bugfix-Zeilen auswählen
+    4. Space → nur diese Zeilen stagen
+    5. Escape → zurück zum Files Panel
+    6. c → "fix: correct null check in auth" committen
+    7. Enter auf dem gleichen File → nächster Hunk ist da
+    8. Wiederhole für Refactoring und Feature
+
+  DIFF-KONTEXT:
+  Manchmal sind zwei Änderungen so nah beieinander, dass Git sie als
+  einen Hunk zusammenfasst. Mit + und - im Staging View kannst du den
+  Diff-Kontext (Anzahl Kontextzeilen) verkleinern, um Hunks aufzuteilen.
+
+  TRY IT NOW:
+  > 1. Erstelle eine Testdatei mit mehreren Änderungen:
+  >      echo -e "line1\nline2\nline3\nline4\nline5" > /tmp/test_stage.txt
+  >      cp /tmp/test_stage.txt staging_test.txt
+  >      git add staging_test.txt && git commit -m "add staging test file"
+  >      Ändere Zeile 1, 3 und 5 gleichzeitig in staging_test.txt
+  > 2. Öffne lazygit, Enter auf staging_test.txt
+  > 3. Drücke - mehrmals, um den Kontext zu verringern und Hunks zu trennen
+  > 4. Stage einzelne Hunks mit Space, dann committe mit c
+  > 5. Wiederhole für die restlichen Hunks
+  > 6. Aufräumen: git reset HEAD~3 && rm staging_test.txt && git checkout .
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Interactive Rebase — Visuell statt Todo-Datei
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  In der CLI heißt interactive rebase: Todo-Datei im Editor bearbeiten.
+  In lazygit machst du alles direkt im Commits Panel — kein Editor nötig.
+
+  Im Commits Panel (Panel 4):
+
+    e              Interactive Rebase starten AB diesem Commit
+                   (alle neueren Commits werden zur Bearbeitung markiert)
+    r              Reword — Commit-Nachricht ändern
+    s              Squash — Mit dem Commit darüber verschmelzen (Nachricht behalten)
+    f              Fixup — Mit dem Commit darüber verschmelzen (Nachricht verwerfen)
+    d              Drop — Commit löschen
+    ctrl+j         Commit nach unten verschieben (älter machen)
+    ctrl+k         Commit nach oben verschieben (neuer machen)
+    p              Pick (markiert als "pick" — Standard)
+    t              Revert — Erstellt einen neuen Revert-Commit
+    g              Reset-Menü (soft/mixed/hard auf diesen Commit)
+    shift+A        Amend — Staged Changes in diesen Commit einfügen
+                   (nicht nur HEAD, sondern JEDEN Commit in der Rebase!)
+    m              Merge-Optionen / Rebase fortsetzen
+
+  DER WORKFLOW:
+
+    Zustand im Commits Panel während einer Rebase:
+
+      pick   ● abc1234  Add API endpoint           ← HEAD
+      pick   ● def5678  Fix typo                    ← markiert als "pick"
+      squash ● 111aaaa  More typo fixes             ← du hast "s" gedrückt
+      fixup  ● 222bbbb  Debug logging               ← du hast "f" gedrückt
+      drop   ● 333cccc  WIP commit                  ← du hast "d" gedrückt
+             ● 444dddd  Base commit                 ← Rebase-Basis
+
+    Die Markierungen (pick/squash/fixup/drop) werden LIVE angezeigt.
+    Du siehst sofort, was passieren wird.
+
+  SHIFT+A — DER GEHEIMTIPP:
+
+    Das ist der mächtigste Rebase-Trick in lazygit. Statt --fixup +
+    --autosquash kannst du Änderungen DIREKT in einen älteren Commit
+    einfügen:
+
+    1. Ändere eine Datei
+    2. Stage die Änderungen (Files Panel → Space)
+    3. Wechsle zum Commits Panel
+    4. Navigiere zum Commit, in den die Änderung gehört
+    5. Drücke Shift+A
+    6. lazygit führt automatisch einen Rebase aus und fügt die
+       Änderungen in genau diesen Commit ein
+
+    Das ist äquivalent zu:
+      git commit --fixup=<hash> && git rebase -i --autosquash <hash>~1
+
+    ...aber in einem einzigen Tastendruck.
+
+  TRY IT NOW:
+  > 1. Erstelle eine Branch mit ein paar Commits:
+  >      git checkout -b lazygit-rebase-practice
+  >      echo "v1" > rebase_test.txt && git add . && git commit -m "Add file"
+  >      echo "v2" > rebase_test.txt && git add . && git commit -m "Update"
+  >      echo "typo" >> rebase_test.txt && git add . && git commit -m "typo fix"
+  >      echo "v3" > rebase_test.txt && git add . && git commit -m "Final version"
+  > 2. Öffne lazygit, gehe zum Commits Panel
+  > 3. Navigiere zum "typo fix" Commit, drücke f (fixup)
+  > 4. Drücke m → "continue" um die Rebase auszuführen
+  > 5. Ergebnis: Typo-Fix ist in "Update" aufgegangen, History ist clean
+  > 6. Aufräumen: git checkout main && git branch -D lazygit-rebase-practice
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Custom Patches — Chirurgische Präzision
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Custom Patches sind lazygit's Power-Feature für fortgeschrittene Fälle.
+  Du kannst damit Teile eines Commits extrahieren, in andere Commits
+  verschieben oder als eigenen Commit anwenden.
+
+  Was sind Custom Patches?
+    Eine Sammlung von Diff-Hunks aus beliebigen Commits, die du als
+    Einheit auf verschiedene Arten anwenden kannst.
+
+  Workflow:
+
+    Im Commits Panel:
+    1. Navigiere zu einem Commit und drücke Enter → Dateien des Commits
+    2. Navigiere zu einer Datei, drücke Enter → Diff-Hunks
+    3. Drücke Space auf einzelne Hunks/Zeilen → zum Patch hinzufügen
+    4. Die hinzugefügten Teile werden visuell markiert
+
+    Wenn dein Patch zusammengestellt ist, drücke ctrl+p für das
+    Patch-Optionen-Menü:
+
+    ┌─────────────────────────────────────────────────────┐
+    │  Apply patch             Als unstaged Changes       │
+    │  Apply patch in reverse  Änderungen rückgängig      │
+    │  Move patch to index     In die Staging Area        │
+    │  Pull patch out into     Patch als eigenen Commit   │
+    │    new commit            extrahieren                │
+    │  Move patch into         Patch in einen anderen     │
+    │    another commit        Commit verschieben         │
+    │  Reset patch             Auswahl zurücksetzen       │
+    └─────────────────────────────────────────────────────┘
+
+  USE CASES:
+
+    1. COMMIT AUFTEILEN (einfacher als git rebase -i + edit):
+       - Navigiere zum Commit → Enter → Datei → Enter
+       - Space auf die Hunks, die du extrahieren willst
+       - ctrl+p → "Pull patch out into new commit"
+       - lazygit erstellt automatisch einen neuen Commit mit genau
+         diesen Änderungen und entfernt sie aus dem Original
+
+    2. ÄNDERUNGEN IN FALSCHEN COMMIT VERSCHOBEN:
+       - Du hast versehentlich etwas im falschen Commit committed
+       - Navigiere zum Commit, wähle die falschen Hunks aus
+       - ctrl+p → "Move patch into another commit"
+       - Wähle den richtigen Ziel-Commit
+
+    3. CHERRY-PICK EINZELNER HUNKS:
+       - Du brauchst nicht den ganzen Commit, nur einen Teil davon
+       - Wähle die relevanten Hunks aus
+       - ctrl+p → "Apply patch" → Änderungen landen als unstaged
+
+  TRY IT NOW:
+  > 1. Erstelle einen Commit mit zwei logisch getrennten Änderungen:
+  >      git checkout -b patch-practice
+  >      echo -e "bugfix\n\n\n\nfeature" > patch_test.txt
+  >      git add . && git commit -m "Bugfix and feature (should be separate)"
+  > 2. Öffne lazygit, Commits Panel → Enter auf dem Commit
+  > 3. Enter auf der Datei → Space auf den "feature"-Hunk
+  > 4. ctrl+p → "Pull patch out into new commit"
+  > 5. Check: git log --oneline — zwei separate Commits!
+  > 6. Aufräumen: git checkout main && git branch -D patch-practice
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Merge-Konflikte lösen — Visuell und effizient
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Konfliktauflösung in lazygit ist einer der größten Produktivitätsgewinne
+  gegenüber der CLI. Kein manuelles Bearbeiten von Conflict Markers nötig.
+
+  Wenn ein Merge- oder Rebase-Konflikt auftritt:
+
+    1. lazygit zeigt Conflicted Files im Files Panel (rot markiert)
+    2. Enter auf einem Conflicted File öffnet den Merge View:
+
+    ┌──────── OURS (current) ────────┬──── THEIRS (incoming) ─────┐
+    │                                 │                             │
+    │  function auth(user) {          │  function auth(user) {     │
+    │    return validate(user);       │    return check(user);     │
+    │  }                              │  }                         │
+    │                                 │                             │
+    └─────────────────────────────────┴─────────────────────────────┘
+    │              Ergebnis (was committed wird)                    │
+    └──────────────────────────────────────────────────────────────┘
+
+  Keybindings im Merge View:
+
+    ↑ / ↓          Zwischen Konflikten navigieren
+    ← / →          Zwischen Ours/Theirs wechseln
+    Space          Aktuelle Seite wählen (ours ODER theirs)
+    b              BEIDE Seiten übernehmen (ours dann theirs)
+    B              Beide in umgekehrter Reihenfolge (theirs dann ours)
+    e              Im $EDITOR öffnen (für komplexere Fälle)
+    Escape         Zurück
+
+    Nachdem alle Konflikte gelöst:
+    Space          File als resolved markieren (im Files Panel)
+    m              Merge/Rebase fortsetzen
+
+  FORTGESCHRITTEN: Konflikte bei Interactive Rebase
+
+    Bei einer Rebase können Konflikte bei JEDEM Commit auftreten.
+    lazygit zeigt dir:
+    - Welcher Commit gerade angewendet wird
+    - Welche Dateien Konflikte haben
+    - Den Fortschritt der Rebase (z.B. "Rebasing 3/7")
+
+    Workflow:
+    1. Konflikt lösen (wie oben)
+    2. Space auf jede gelöste Datei (staged markieren)
+    3. m → "continue" → nächster Commit wird angewendet
+    4. Falls weitere Konflikte: wiederholen
+    5. Am Ende: saubere, rebasete History
+
+  TRY IT NOW:
+  > 1. Erstelle einen Merge-Konflikt:
+  >      git checkout -b conflict-a
+  >      echo "version A" > conflict_test.txt
+  >      git add . && git commit -m "Version A"
+  >      git checkout main
+  >      git checkout -b conflict-b
+  >      echo "version B" > conflict_test.txt
+  >      git add . && git commit -m "Version B"
+  > 2. Öffne lazygit
+  > 3. Branches Panel → navigiere zu conflict-a → drücke M (merge into
+  >    current branch)
+  > 4. Ein Konflikt tritt auf. Enter auf der Datei im Files Panel
+  > 5. Wähle eine Seite mit Space oder drücke b für beide
+  > 6. Escape → Space auf die Datei (als resolved markieren) → m (continue)
+  > 7. Aufräumen:
+  >      git checkout main
+  >      git branch -D conflict-a conflict-b
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Cherry-Pick und Branch-Operationen
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Im Commits Panel — Cherry-Pick:
+
+    shift+C        Commit zum Cherry-Pick markieren (Kopieren)
+                   (du kannst mehrere markieren!)
+    shift+V        Markierte Commits in den aktuellen Branch pasten
+                   (Cherry-Pick ausführen)
+
+  Im Branches Panel:
+
+    n              Neuer Branch (vom aktuellen HEAD)
+    Space          Checkout Branch
+    d              Branch löschen
+    D              Force-Delete Branch
+    M              Branch in den aktuellen Branch mergen
+    r              Aktuellen Branch auf den ausgewählten rebasen
+    R              Rename Branch
+    u              Upstream (Tracking-Branch) setzen
+    shift+M        Zum Default-Branch mergen (main/master)
+    g              Reset-Menü (HEAD auf den Branch-Tip setzen)
+    Enter          Commits des Branches im Commits Panel anzeigen
+    w              Worktree-Optionen
+
+  Sub-Tabs im Branches Panel ([ und ] zum Wechseln):
+
+    1. Local Branches
+    2. Remotes (origin, upstream, etc.)
+    3. Tags
+
+  WORKFLOW: Feature von einem Branch in einen anderen holen
+
+    Szenario: Branch "feature-a" hat einen Commit, den du in "feature-b"
+    brauchst. Aber du willst nicht den ganzen Branch mergen.
+
+    1. Sei auf feature-b (Branches Panel → Space auf feature-b)
+    2. Enter auf feature-a → dessen Commits erscheinen im Commits Panel
+    3. Navigiere zum gewünschten Commit
+    4. shift+C (markieren) → zurück zu feature-b's Commits
+    5. shift+V (pasten) → Commit wird cherry-picked
+
+  WORKFLOW: Branch auf den neuesten main rebasen
+
+    1. Sei auf deinem Feature-Branch
+    2. Branches Panel → navigiere zu main
+    3. Drücke r → lazygit führt "git rebase main" aus
+    4. Bei Konflikten: wie in Section 5 beschrieben lösen
+
+  TRY IT NOW:
+  > 1. Erstelle zwei Branches:
+  >      git checkout -b branch-a && echo "from a" > a.txt
+  >      git add . && git commit -m "Commit on branch-a"
+  >      git checkout main
+  >      git checkout -b branch-b && echo "from b" > b.txt
+  >      git add . && git commit -m "Commit on branch-b"
+  > 2. Öffne lazygit (du bist auf branch-b)
+  > 3. Branches Panel → Enter auf branch-a → dessen Commits anzeigen
+  > 4. shift+C auf den Commit → shift+V → Cherry-Pick ausgeführt!
+  > 5. Check: git log --oneline — der Commit von branch-a ist da
+  > 6. Aufräumen:
+  >      git checkout main
+  >      git branch -D branch-a branch-b
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Stash-Workflows
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Im Stash Panel (Panel 5):
+
+    Vom Files Panel:
+    s              Alle Änderungen stashen (staged + unstaged)
+    S              Stash-Menü mit Optionen:
+                   - Stash all (inkl. untracked)
+                   - Stash staged only
+                   - Stash unstaged only
+                   - Stash with message
+                   - Stash keeping index
+
+  Im Stash Panel:
+
+    Space          Stash apply (bleibt im Stash)
+    g              Stash pop (anwenden und löschen)
+    d              Stash drop (nur löschen)
+    n              Neuer Branch aus Stash
+    r              Rename Stash-Eintrag
+    Enter          Stash-Inhalt anzeigen (Diff im Main View)
+
+  FORTGESCHRITTEN: "Stash staged only"
+
+    Das ist extrem nützlich wenn du an mehreren Dingen gleichzeitig
+    arbeitest:
+
+    1. Du hast 5 geänderte Dateien
+    2. 2 davon gehören zu Feature A, 3 zu Feature B
+    3. Stage die 2 Feature-A-Dateien (Space im Files Panel)
+    4. Drücke S → "Stash staged only"
+    5. Feature-A-Änderungen sind im Stash, Feature-B bleibt
+    6. Arbeite an Feature B, committe
+    7. Stash Panel → Space auf den Stash → Feature-A ist zurück
+
+  TRY IT NOW:
+  > 1. Mache Änderungen an zwei Dateien:
+  >      echo "change a" >> README.md
+  >      echo "change b" >> cheatsheet.md
+  > 2. Öffne lazygit, stage nur README.md (Space)
+  > 3. Drücke S → "Stash staged changes"
+  > 4. Nur cheatsheet.md ist noch geändert
+  > 5. Stash Panel (5) → Space auf den Stash → README.md-Änderung ist zurück
+  > 6. Aufräumen: lazygit Files Panel → d auf jede Datei (discard changes)
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. TUTORIAL: Bisect — Visuell Bugs finden
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Git bisect findet den Commit, der einen Bug eingeführt hat, per
+  Binärsuche. In lazygit brauchst du keine Befehle zu tippen.
+
+  Im Commits Panel:
+
+    b              Bisect-Menü öffnen
+                   Beim ersten Mal: "Start bisect" → markiert als "bad"
+    b (auf gutem)  "Mark as good" → lazygit springt zum nächsten Commit
+    b (Menü)       Auch: "Skip" wenn der Commit nicht testbar ist
+
+  Der Ablauf:
+
+    1. Du weißt: Der Bug existiert in HEAD
+    2. Commits Panel → navigiere zu HEAD → b → "Start bisect"
+       lazygit markiert HEAD als "bad"
+    3. Navigiere zu einem Commit, von dem du weißt dass er gut war
+    4. b → "Mark as good"
+    5. lazygit springt automatisch zum mittleren Commit (Binärsuche)
+    6. Teste den Bug (z.B. öffne den Code, führe Tests aus)
+    7. b → "good" oder "bad" markieren
+    8. Wiederhole bis lazygit den schuldigen Commit findet
+    9. lazygit zeigt "Bisect complete!" mit dem Commit
+
+  RESET: Wenn du die Bisect abbrechen willst: b → "Reset bisect"
+
+  VISUELL: Während der Bisect werden die Commits farblich markiert:
+    - Rot: als "bad" markiert
+    - Grün: als "good" markiert
+    - Gelb: aktueller Test-Commit
+
+  TRY IT NOW:
+  > 1. Dieses Repo hat einen exercise/bisect-hunt Branch.
+  >      git checkout exercise/bisect-hunt
+  > 2. Öffne lazygit, gehe zum Commits Panel
+  > 3. Starte eine Bisect: b → "Start bisect" (HEAD ist bad)
+  > 4. Navigiere weit nach unten zu einem alten, bekannt guten Commit
+  > 5. b → "Mark as good"
+  > 6. lazygit springt automatisch — überprüfe den Code und markiere
+  > 7. Wiederhole bis der Bug-Commit gefunden ist
+  > 8. b → "Reset bisect", dann: git checkout main
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  9. TUTORIAL: Undo/Redo — Die Zeitmaschine
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Das ist eines der unterschätztesten Features von lazygit.
+
+    z              Undo — letzte Git-Aktion rückgängig machen
+    ctrl+z         Redo — Undo rückgängig machen
+
+  Was kann man undo'en?
+
+    - Commits (soft reset)
+    - Amends
+    - Branch-Wechsel
+    - Rebases
+    - Cherry-Picks
+    - Merges
+    - Stash-Operationen
+    - Staging/Unstaging
+
+  WICHTIG: Undo funktioniert über den Reflog. Es erstellt keinen
+  neuen Commit, sondern setzt den Branch-Pointer zurück. Das heißt:
+
+    - Es ist LOKAL und SICHER
+    - Es funktioniert für die meisten Operationen
+    - Aber nicht für bereits gepushte Änderungen (die remote History
+      wird nicht zurückgesetzt)
+
+  WORKFLOW: "Oh nein, diese Rebase war falsch"
+
+    1. Du hast gerade eine Rebase gemacht, die schiefging
+    2. Drücke z
+    3. lazygit setzt den Branch auf den Zustand vor der Rebase zurück
+    4. Alles ist wieder wie vorher — kein Reflog-Tauchen nötig
+
+  DAS IST BESSER ALS git reflog + git reset:
+    In der CLI musst du den richtigen Reflog-Eintrag finden, den Hash
+    kopieren, und ein git reset ausführen. In lazygit: ein Tastendruck.
+
+  TRY IT NOW:
+  > 1. Erstelle einen Commit:
+  >      echo "test undo" > undo_test.txt
+  >      git add . && git commit -m "test undo commit"
+  > 2. Öffne lazygit
+  > 3. Drücke z → der Commit ist weg (soft reset)
+  > 4. Drücke ctrl+z → der Commit ist wieder da
+  > 5. Drücke z nochmal → und dann aufräumen:
+  >      git checkout -- . && git clean -fd
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  10. TUTORIAL: Worktrees in lazygit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Worktrees ermöglichen es, mehrere Branches gleichzeitig ausgecheckt zu
+  haben, in separaten Verzeichnissen. lazygit hat dafür einen eigenen
+  Workflow.
+
+  Im Branches Panel:
+
+    w              Worktree-Menü öffnen
+
+  Optionen:
+
+    Create worktree           Neuen Worktree erstellen
+                              (wähle Branch + Pfad)
+    Switch to worktree        Zu einem anderen Worktree wechseln
+                              (lazygit öffnet sich dort neu!)
+    Detach worktree           Worktree entfernen
+
+  USE CASE: PR Review während du codest
+
+    1. Du arbeitest an feature-x
+    2. Ein Kollege bittet um Review für feature-y
+    3. Branches Panel → navigiere zu feature-y → w → "Create worktree"
+    4. lazygit öffnet sich im neuen Worktree mit feature-y
+    5. Reviewe den Code, teste, kommentiere
+    6. w → "Switch to worktree" → zurück zu deinem Original-Worktree
+    7. Du bist wieder auf feature-x, kein Stash nötig, nichts verloren
+
+  USE CASE: Hotfix während Feature-Arbeit
+
+    1. Du bist mitten in einem Feature
+    2. Bug-Report kommt rein, braucht einen schnellen Fix auf main
+    3. w → Create Worktree → "main" als Branch wählen
+    4. Fix den Bug, committe, pushe
+    5. w → zurück zum Feature-Worktree
+
+  TRY IT NOW:
+  > 1. Öffne lazygit, Branches Panel
+  > 2. Navigiere zu einem Branch → w → "Create worktree"
+  > 3. Wähle einen Pfad (z.B. /tmp/masterclass-wt)
+  > 4. lazygit wechselt zum Worktree — erkunde die Umgebung
+  > 5. w → "Switch to worktree" → zurück zum Haupt-Repo
+  > 6. w → "Detach worktree" auf den temporären Worktree
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  11. TUTORIAL: Fernoperationen — Push, Pull, Fetch
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Im Status Panel (Panel 1):
+
+    f              Fetch all remotes
+    p              Pull
+    P              Push
+    shift+P        Push mit Optionen (force-with-lease, set upstream, etc.)
+
+  Im Branches Panel:
+
+    f              Fetch diesen Branch (fast-forward wenn möglich)
+    p              Pull diesen Branch
+    P              Push diesen Branch
+    u              Upstream-Branch setzen
+
+  Sub-Tab "Remotes" (Branches Panel → ] ):
+
+    f              Fetch diesen Remote
+    n              Neuen Remote hinzufügen
+    d              Remote entfernen
+    Enter          Remote-Branches anzeigen
+
+  FORCE PUSH SICHER:
+
+    shift+P öffnet Push-Optionen:
+    - Normal push
+    - Force push (--force-with-lease) ← BEVORZUGEN
+    - Force push (--force) ← GEFÄHRLICH, nur im Notfall
+
+    --force-with-lease ist sicher weil es den Push ablehnt, falls
+    jemand anderes in der Zwischenzeit gepusht hat. lazygit macht
+    das zur Standardoption im Force-Push-Menü.
+
+  NACH EINER REBASE PUSHEN:
+
+    1. Du hast deine lokalen Commits rebaset
+    2. git push würde fehlschlagen (non-fast-forward)
+    3. shift+P → "Force push with lease"
+    4. Fertig — sicher und schnell
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  12. TUTORIAL: Diff-Modus und Commit-Vergleiche
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Mit dem Diff-Modus kannst du zwei beliebige Commits, Branches oder
+  Tags miteinander vergleichen.
+
+    W              Diff-Modus aktivieren
+                   (auf dem aktuell ausgewählten Commit/Branch)
+    W (nochmal)    Zweiten Commit/Branch auswählen → Diff wird angezeigt
+    Escape         Diff-Modus verlassen
+
+  Workflow:
+
+    1. Commits Panel → navigiere zu Commit A
+    2. Drücke W → "Diffing abc1234" erscheint in der Statusleiste
+    3. Navigiere zu Commit B
+    4. Die Diff zwischen A und B wird im Main View angezeigt
+    5. Du kannst durch Dateien navigieren und den Diff erkunden
+    6. Escape → Diff-Modus verlassen
+
+  DAS GEHT AUCH ZWISCHEN BRANCHES:
+
+    1. Branches Panel → navigiere zu Branch A → W
+    2. Navigiere zu Branch B → W
+    3. Du siehst den kompletten Diff zwischen den Branches
+
+  REVERSE DIFF:
+
+    Im Diff-Modus kannst du mit { und } die Diff-Richtung umkehren:
+    - A → B: Was hat sich geändert?
+    - B → A: Was würde sich ändern wenn ich zurückgehe?
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  13. TUTORIAL: Konfiguration — lazygit personalisieren
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Config-Datei: ~/.config/lazygit/config.yml
+
+  EMPFOHLENE KONFIGURATION:
+
+    gui:
+      showIcons: true                    # Nerd-Font-Icons (falls installiert)
+      showBottomLine: false              # Mehr Platz für den Main View
+      nerdFontsVersion: "3"              # Nerd Fonts v3+
+      showRandomTip: false               # Keine Random-Tipps
+      showCommandLog: false              # Command-Log standardmäßig ausblenden
+      border: rounded                    # Abgerundete Ecken
+      theme:
+        activeBorderColor:
+          - green
+          - bold
+        inactiveBorderColor:
+          - white
+        selectedLineBgColor:
+          - reverse
+
+    git:
+      paging:
+        colorArg: always
+        pager: delta --dark --paging=never   # delta als Pager!
+      autoFetch: true                         # Automatisch fetchen
+      autoRefresh: true                       # UI aktualisieren
+      branchLogCmd: "git log --graph --oneline --decorate {{branchName}}"
+      allBranchesLogCmd: "git log --graph --all --oneline --decorate"
+
+    os:
+      editCommand: 'nvim'                    # Standard-Editor
+      editCommandTemplate: '{{editor}} {{filename}}'
+      openCommand: 'xdg-open {{filename}}'   # Für Linux
+
+    keybinding:
+      universal:
+        quit: 'q'
+        return: '<esc>'
+        togglePanel: '<tab>'
+        scrollUpMain: '<pgup>'
+        scrollDownMain: '<pgdown>'
+
+  CUSTOM COMMANDS — Der mächtigste Config-Abschnitt:
+
+    customCommands:
+      - key: '<c-p>'
+        context: 'global'
+        command: "gh pr create --web"
+        description: "Create PR on GitHub"
+
+      - key: 'G'
+        context: 'files'
+        command: "git add -A && git commit -m 'chore: wip [skip ci]'"
+        description: "Quick WIP commit"
+
+      - key: 'b'
+        context: 'files'
+        command: "git branch --show-current | xclip -selection clipboard"
+        description: "Copy branch name to clipboard"
+
+      - key: '<c-f>'
+        context: 'commits'
+        command: "git commit --fixup={{.SelectedLocalCommit.Hash}}"
+        description: "Create fixup commit for selected"
+        loadingText: "Creating fixup commit..."
+
+    Template-Variablen (in command):
+      {{.SelectedLocalCommit.Hash}}       Hash des gewählten Commits
+      {{.SelectedLocalCommit.Name}}       Commit-Nachricht
+      {{.SelectedLocalBranch.Name}}       Branch-Name
+      {{.SelectedFile.Name}}              Dateiname
+      {{.CheckedOutBranch.Name}}          Aktueller Branch
+
+  TRY IT NOW:
+  > 1. Erstelle die Config-Datei:
+  >      mkdir -p ~/.config/lazygit
+  >      nvim ~/.config/lazygit/config.yml
+  > 2. Füge die empfohlene Konfiguration oben ein
+  > 3. Starte lazygit neu — delta-Diffs, Icons, Custom-Theme
+  > 4. Füge einen Custom Command hinzu und teste ihn
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  14. TUTORIAL: Submodules und fortgeschrittene Szenarien
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  SUBMODULES:
+
+    lazygit erkennt Submodules automatisch. Im Files Panel erscheinen
+    sie als eigene Einträge. Enter auf einem Submodule öffnet eine
+    lazygit-Instanz IN dem Submodule — du kannst dort navigieren,
+    committen, stagen, und dann zurückkehren.
+
+    Im Files Panel (auf einem Submodule):
+    Enter          lazygit im Submodule öffnen
+    s              Submodule updaten (git submodule update)
+    i              Submodule initialisieren
+    d              Submodule-Änderungen verwerfen
+    Escape         Zurück zum Haupt-Repo
+
+  FILTER-MODUS:
+
+    ctrl+s         Suche/Filter im aktuellen Panel
+                   Funktioniert in ALLEN Panels:
+                   - Files: nach Dateiname filtern
+                   - Branches: nach Branch-Name filtern
+                   - Commits: nach Commit-Nachricht filtern
+
+    Das ist besonders nützlich bei Repos mit vielen Branches oder
+    langer Commit-History.
+
+  BULK-OPERATIONEN IM COMMITS PANEL:
+
+    v              Visual Mode starten (mehrere Commits auswählen)
+    Shift+↓/↑      Auswahl erweitern
+    s / f / d      Squash/Fixup/Drop auf alle ausgewählten
+
+  DER COMMAND-LOG:
+
+    @              Command-Log ein/ausblenden
+
+    Zeigt JEDEN Git-Befehl, den lazygit ausführt. Nützlich um:
+    - Zu verstehen, was lazygit intern tut
+    - Git-Befehle zu lernen
+    - Probleme zu debuggen
+
+  CUSTOM GIT COMMANDS:
+
+    :              Öffnet eine Eingabezeile für beliebige Git-Befehle
+                   z.B. ":git reflog" oder ":git stash show -p stash@{2}"
+
+    Das ist die Escape-Hatch wenn lazygit keine direkte UI für
+    eine Operation hat.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  15. CHALLENGE: Der komplette lazygit-Workflow                Difficulty: ****
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Diese Challenge simuliert einen realistischen Entwicklungstag mit
+  lazygit. Führe ALLE Schritte ausschließlich in lazygit aus — kein
+  Zurückfallen auf die CLI erlaubt (außer für das Setup).
+
+  SETUP (das darf in der CLI sein):
+
+    git checkout -b lazygit-challenge
+    # Erstelle drei Dateien mit Inhalt:
+    echo -e "def auth(user):\n    return True\n\ndef validate(token):\n    return True" > auth.py
+    echo -e "def fetch_data():\n    return []\n\ndef cache_result():\n    pass" > api.py
+    echo -e "# Config\nDEBUG = True\nSECRET = 'abc123'" > config.py
+
+  Ab hier NUR lazygit:
+
+  AUFGABE 1 — Selektives Staging und saubere Commits:
+    a) Stage und committe auth.py als "feat: add authentication module"
+    b) Stage und committe api.py als "feat: add API data layer"
+    c) Stage und committe config.py als "chore: add configuration"
+
+  AUFGABE 2 — Datei bearbeiten und partielles Staging:
+    a) Öffne auth.py im Editor (e), ändere die auth-Funktion UND
+       füge eine neue Funktion hinzu
+    b) Stage NUR die Änderung an auth() als eigenen Hunk
+    c) Committe: "fix: improve auth validation"
+    d) Stage den Rest, committe: "feat: add permission check"
+
+  AUFGABE 3 — History aufräumen mit Interactive Rebase:
+    a) Im Commits Panel: Die 5 Commits von oben anschauen
+    b) Der config-Commit hat "SECRET" drin — das muss weg
+       Navigiere zum Commit → drücke e (edit) → ändere die Datei →
+       Stage → Shift+A um den Commit zu amenden → m (continue)
+    c) Squashe die zwei auth-Commits (feat + fix) zu einem
+
+  AUFGABE 4 — Stash-Workflow:
+    a) Mache eine Änderung an api.py
+    b) Stashe NUR diese Änderung (S → "Stash staged only")
+    c) Mache eine andere Änderung, committe sie
+    d) Hole den Stash zurück (Panel 5 → g)
+
+  AUFGABE 5 — Undo testen:
+    a) Lösche einen Commit (d im Commits Panel)
+    b) PANIK! Drücke z → Commit ist wieder da
+    c) Atme aus.
+
+  FERTIG? Prüfe dein Ergebnis:
+    git log --oneline --graph
+    Du solltest eine saubere, logische History haben.
+
+  AUFRÄUMEN:
+    git checkout main && git branch -D lazygit-challenge
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  16. REFERENCE: Keybinding-Cheatsheet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ GLOBAL                                                              │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ ?          Alle Keybindings     @          Command Log              │
+  │ x          Kontextmenü          :          Custom Git Command       │
+  │ z          Undo                 ctrl+z     Redo                     │
+  │ W          Diff-Modus           Tab        Panel wechseln           │
+  │ [ / ]      Sub-Tab wechseln     { / }      Diff-Tab wechseln       │
+  │ + / -      Diff-Kontext         ctrl+s     Filtern/Suche            │
+  │ q          Quit                 Q          Quit ohne Bestätigung    │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ FILES PANEL                                                         │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ Space      Stage/Unstage File   a          Stage/Unstage All        │
+  │ Enter      Staging View         e          Im Editor öffnen         │
+  │ c          Commit               C          Commit ($EDITOR)         │
+  │ A          Amend Commit         d          Discard Changes          │
+  │ D          Discard-Menü         s          Stash                    │
+  │ S          Stash-Menü           o          Open im Default-Programm │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ STAGING VIEW (nach Enter auf File)                                  │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ Space      Stage/Unstage Hunk   v          Visual Line Selection    │
+  │ Tab        Staged/Unstaged      a          Stage/Unstage All        │
+  │ + / -      Kontext ändern       e          Editor öffnen            │
+  │ Escape     Zurück                                                   │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ BRANCHES PANEL                                                      │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ Space      Checkout             n          Neuer Branch             │
+  │ d / D      Delete (/ Force)     r          Rebase onto              │
+  │ M          Merge into current   R          Rename                   │
+  │ u          Set Upstream         w          Worktree-Menü            │
+  │ f          Fetch                P          Push                     │
+  │ Enter      Commits anzeigen     shift+M    Merge in Default-Branch  │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ COMMITS PANEL                                                       │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ Enter      Dateien anzeigen     r          Reword                   │
+  │ s          Squash               f          Fixup                    │
+  │ d          Drop                 e          Start Rebase ab hier     │
+  │ p          Pick (Standard)      shift+A    Amend beliebigen Commit  │
+  │ ctrl+j/k   Commit verschieben   t          Revert-Commit erstellen  │
+  │ g          Reset-Menü           b          Bisect-Menü              │
+  │ shift+C    Cherry-Pick Copy     shift+V    Cherry-Pick Paste        │
+  │ v          Visual (Multi-Select)ctrl+p     Custom Patch Menü        │
+  │ Space      Checkout Commit      y          Hash kopieren            │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ STASH PANEL                                                         │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │ Space      Stash Apply          g          Stash Pop                │
+  │ d          Stash Drop           n          Neuer Branch aus Stash   │
+  │ r          Rename               Enter      Stash-Inhalt anzeigen   │
+  └─────────────────────────────────────────────────────────────────────┘
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. lazygit's Undo/Redo (z / ctrl+z) macht Experimentieren sicher.
+     Du kannst furchtlos Rebases, Merges und Resets ausprobieren, weil
+     du jede Operation mit einem Tastendruck rückgängig machen kannst.
+
+  2. Custom Patches (ctrl+p) erlauben chirurgische Commit-Manipulation:
+     Teile extrahieren, verschieben, in andere Commits einfügen — alles
+     was in der CLI mehrere Rebase-Schritte erfordern würde.
+
+  3. Shift+A (Amend any commit) ist der Produktivitäts-Boost für
+     Code-Reviews: Änderung machen, stagen, zum Commit navigieren,
+     Shift+A — fertig. Kein --fixup/--autosquash nötig.
+
+  4. Der Diff-Modus (W) macht Branch-Vergleiche trivial. Kein
+     manuelles "git diff branch-a..branch-b" mehr.
+
+  5. Worktrees direkt in lazygit (w) ermöglichen nahtloses Wechseln
+     zwischen Kontexten ohne Stash oder Branch-Wechsel.
+
+  6. Der Command Log (@) ist das beste Lernwerkzeug. Jede lazygit-
+     Aktion wird als Git-Befehl protokolliert — so lernst du nebenbei,
+     was unter der Haube passiert.
+
+  7. Custom Commands in der Config machen lazygit zum personalisierten
+     Tool: PR erstellen, WIP-Commits, Branch-Name kopieren — alles
+     mit einem Tastendruck.
+
+  8. Konfliktauflösung in lazygit (Ours/Theirs/Both mit Space/b) ist
+     schneller als manuelles Editieren von Conflict Markers und weniger
+     fehleranfällig.
+
+  9. lazygit ersetzt die CLI nicht. Es ist eine Schicht darüber.
+     Drücke : für beliebige Git-Befehle, @ um zu sehen was passiert,
+     und falle auf die CLI zurück wenn nötig.
+
+==============================================================================
+  END OF LESSON 19
+==============================================================================
