@@ -52,6 +52,38 @@
       Only show blame for changes made after a date. Older lines
       show a "^" prefix to indicate they predate the cutoff.
 
+  Ignoring bulk-formatting commits in blame:
+
+    In real codebases, running a formatter (prettier, black, gofmt) across
+    the entire project creates a commit that touches hundreds of files. This
+    "pollutes" blame output -- every line points to the formatting commit
+    instead of the meaningful change before it. Git solves this with
+    --ignore-rev and --ignore-revs-file.
+
+    git blame --ignore-rev abc1234 README.md
+      Skip commit abc1234 when computing blame. Lines changed only by
+      that commit are attributed to the previous meaningful change instead.
+
+    git blame --ignore-revs-file .git-blame-ignore-revs README.md
+      Read a list of commits to ignore from a file. This is the standard
+      approach for teams: check a .git-blame-ignore-revs file into the
+      repo root so everyone benefits.
+
+    The .git-blame-ignore-revs file format is simple -- one full commit
+    hash per line, with optional comments:
+
+      # Ran black across entire codebase
+      abc1234abc1234abc1234abc1234abc1234abc1234
+      # Applied new prettier config
+      def5678def5678def5678def5678def5678def5678
+
+    To make git use this file automatically (no flag needed):
+      git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+    After that, plain "git blame file.py" will skip those commits.
+    GitHub also reads .git-blame-ignore-revs automatically and hides
+    formatting commits in its blame view.
+
   Reading blame output:
 
     7ef0c15 (Jonas Lewe 2025-03-01  1) # TaskFlow

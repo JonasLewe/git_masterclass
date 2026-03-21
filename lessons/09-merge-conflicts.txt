@@ -135,6 +135,20 @@
   either branch changed it. This is incredibly helpful for understanding
   what each side intended to do.
 
+  ZDIFF3 FORMAT (recommended over diff3, Git 2.35+):
+
+  Commands:
+    git config --global merge.conflictstyle zdiff3
+
+  zdiff3 works like diff3 but trims common lines from the beginning and
+  end of the conflict markers. When the ancestor and both sides share
+  leading or trailing lines, diff3 includes them inside the markers,
+  adding visual noise. zdiff3 strips them out, leaving only the lines
+  that actually differ. The result is shorter, easier-to-read conflicts
+  with the same ancestor context where it matters.
+
+  If you are using diff3, switch to zdiff3 -- it is strictly superior.
+
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   3. TUTORIAL: Resolution Strategies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

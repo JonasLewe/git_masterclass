@@ -214,7 +214,11 @@
 
   WORKING DIR  ----git add---->  STAGING  ----git commit---->  REPOSITORY
   WORKING DIR  <--git restore--  STAGING  <--git restore -S--  REPOSITORY
-  WORKING DIR  <----------------git restore HEAD-----------  REPOSITORY
+  WORKING DIR  <----------git restore --source=HEAD--------  REPOSITORY
+
+  Note: "git restore -S" (--staged) moves data from Repository to the
+  Staging Area, resetting it to match HEAD. "git restore --source=HEAD"
+  restores the working directory directly from the last commit.
 
   In detail:
 
@@ -241,6 +245,12 @@
   ~~~~~~~~~~~~~~~~~~~~~~~~
     git restore <file>              Revert working dir to staged version
     git checkout -- <file>          Same thing (older syntax)
+
+  NOTE: git restore and git switch (Git 2.23+, 2019) are the modern
+  replacements for the overloaded git checkout. Use "git restore" for
+  file-level undo operations and "git switch" for changing branches.
+  The old git checkout still works, but the new commands are clearer
+  because each one does exactly one thing.
 
   The full picture with diff commands:
 

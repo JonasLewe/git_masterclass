@@ -275,8 +275,8 @@
       A --- B --- C --- D --- E  [feature]  HEAD@{0}
 
   The reflog remembers where every branch tip was. As long as you act
-  within the gc.reflogExpire window (default 30 days for reachable,
-  90 days for unreachable), you can recover.
+  within the gc.reflogExpire window (default 90 days for reachable,
+  30 days for unreachable), you can recover.
 
   TRY IT NOW:
   > 1. Create a series of commits:

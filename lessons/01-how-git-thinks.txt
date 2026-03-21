@@ -53,6 +53,14 @@
     | e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 | (empty file)     |
     +------------------------------------------+------------------+
 
+  NOTE ON SHA-1 AND SHA-256:
+  Git has used SHA-1 since its creation, but after the SHAttered collision
+  attack in 2017, Git adopted hardened SHA-1 (SHA-1DC) to detect and reject
+  crafted collisions. Since Git 2.29 (2020), experimental SHA-256 support
+  exists -- you can create a SHA-256 repo with: git init --object-format=sha256
+  SHA-1 remains the default and is sufficient for content integrity; Git uses
+  hashes to identify content, not as a security mechanism.
+
   Commands:
     git hash-object <file>       Compute (and optionally store) a hash
     git hash-object -w <file>    Write the object to the database
@@ -153,8 +161,8 @@
   This is where Git fundamentally differs from older systems like SVN,
   CVS, and Perforce.
 
-  DIFF-BASED (SVN, CVS):
-  ~~~~~~~~~~~~~~~~~~~~~~~
+  DIFF-BASED (SVN, CVS, RCS):
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   Stores the initial file, then a chain of deltas (diffs) for each
   version. To reconstruct version N, apply all deltas up to N.
 

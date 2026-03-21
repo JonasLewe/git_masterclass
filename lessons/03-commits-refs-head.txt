@@ -31,12 +31,12 @@
     +---------------------------------------------------------------+
     |  COMMIT OBJECT                                                |
     +---------------------------------------------------------------+
-    |  tree      a1b2c3d4e5f6...   (pointer to root tree snapshot) |
-    |  parent    f6e5d4c3b2a1...   (pointer to previous commit)    |
-    |  author    Jonas <email>  1709571234 +0100                   |
-    |  committer Jonas <email>  1709571234 +0100                   |
+    |  tree      a1b2c3d4e5f6...   (pointer to root tree snapshot)  |
+    |  parent    f6e5d4c3b2a1...   (pointer to previous commit)     |
+    |  author    Jonas <email>  1709571234 +0100                    |
+    |  committer Jonas <email>  1709571234 +0100                    |
     |                                                               |
-    |  Add .editorconfig for consistent formatting                 |
+    |  Add .editorconfig for consistent formatting                  |
     +---------------------------------------------------------------+
 
   Let us break down each field:
@@ -491,9 +491,9 @@
      tree -> blobs. Once you see this chain, Git makes total sense.
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  NEXT: Lesson 04 -- Branching and Merging
+  NEXT: Lesson 04 -- Add & Commit Mastery
   You now have a solid foundation: Git's object model, the three
-  areas, and the commit/ref/HEAD system. Next, we will use this
-  knowledge to understand branching strategies, fast-forward vs.
+  areas, and the commit/ref/HEAD system. Next, we will master the
+  art of staging and crafting clean, atomic commits with precise
   three-way merges, and how to resolve merge conflicts.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

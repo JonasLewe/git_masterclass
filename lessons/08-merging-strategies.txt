@@ -213,7 +213,72 @@
   preferences. But understanding the trade-offs is essential.
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  4. TUTORIAL: Merge Strategies — recursive vs ort
+  4. TUTORIAL: Squash Merge (Clean Single-Commit Integration)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A squash merge combines ALL commits from a feature branch into a single
+  new commit on the target branch. It does NOT create a merge commit --
+  the result has only one parent, as if you wrote the entire feature in
+  one sitting.
+
+  This is the third major merge workflow alongside merge commits (--no-ff)
+  and rebase + fast-forward. GitHub's "Squash and merge" button does this.
+
+  Commands:
+    git switch main
+    git merge --squash feature/user-auth    Stage all changes, don't commit
+    git commit -m "Add user authentication"  YOU write the final commit
+
+  Note: --squash stages the changes but does NOT commit. You must run
+  "git commit" yourself, which gives you full control over the message.
+
+  BEFORE:
+
+         A---B---C  main
+                  \
+                   D---E---F  feature/user-auth
+                   (wip) (fix typo) (actually done)
+
+  AFTER "git merge --squash feature/user-auth" + "git commit":
+
+         A---B---C---S  main
+                  \
+                   D---E---F  feature/user-auth (still exists, unmerged)
+
+  Commit S contains the combined diff of D+E+F, but has only ONE parent (C).
+  There is no link back to the feature branch in the commit graph.
+
+  WHEN TO USE SQUASH MERGE:
+
+  1. MESSY FEATURE BRANCHES: Your branch has "wip", "fix typo", "oops"
+     commits that don't belong in main's permanent history.
+
+  2. CLEAN MAIN HISTORY: Each feature becomes one self-contained commit
+     on main, making "git log main" easy to scan.
+
+  3. SMALL FEATURES: The entire feature is understandable as a single diff.
+
+  TRADE-OFFS:
+
+  1. LOST GRANULARITY: Individual commits disappear -- you can't bisect
+     within the feature's development steps.
+
+  2. NO BRANCH TOPOLOGY: "git log --graph" won't show that a branch
+     existed. "git branch --merged" won't list the feature branch
+     (because the commits were replayed, not actually merged).
+
+  3. BRANCH CLEANUP: Since Git doesn't consider the branch merged, you
+     must use "git branch -D feature/user-auth" (uppercase -D) to delete
+     it, or delete via GitHub's UI after the PR is merged.
+
+  COMPARISON AT A GLANCE:
+
+    --no-ff (merge commit):   Preserves all commits + branch topology
+    --squash (squash merge):  One clean commit, no topology, no history
+    rebase + ff:              Linear commits, no merge commit, full history
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Merge Strategies — recursive vs ort
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
   When Git performs a three-way merge, it uses a merge STRATEGY to decide
@@ -263,7 +328,7 @@
   side should win on conflicts.
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  5. TUTORIAL: What Happens During a Merge (Step by Step)
+  6. TUTORIAL: What Happens During a Merge (Step by Step)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
   When you run "git merge feature/api-endpoints," here is exactly what
@@ -302,7 +367,7 @@
   it forked from main.
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  6. CHALLENGE: Two Merges, Two Strategies                  Difficulty: **
+  7. CHALLENGE: Two Merges, Two Strategies                  Difficulty: **
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
   GOAL: Merge two feature branches into main using different merge types.
@@ -378,7 +443,7 @@
     git reset --hard 7ef0c15
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  7. TUTORIAL: After the Merge — Cleanup
+  8. TUTORIAL: After the Merge — Cleanup
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
   Once a feature branch is merged, you typically want to clean up:
@@ -406,7 +471,7 @@
   This is incredibly useful for periodic cleanup of stale branches.
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  8. TUTORIAL: Merge vs Rebase (A Preview)
+  9. TUTORIAL: Merge vs Rebase (A Preview)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
   You will often hear the debate: "merge vs rebase?" Here's a quick

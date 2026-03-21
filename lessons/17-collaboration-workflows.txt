@@ -214,6 +214,28 @@
   >      git diff main...<branch> --shortstat
   >    Would this be a good-sized PR?
 
+  GITHUB CLI (gh) -- PR WORKFLOW FROM THE TERMINAL:
+
+  The GitHub CLI (https://cli.github.com) lets you run the entire PR
+  lifecycle without leaving the terminal. Install it with your package
+  manager and authenticate with "gh auth login."
+
+  Creating and managing PRs:
+    gh pr create                     Create a PR for the current branch
+    gh pr create --fill              Auto-fill title/body from commits
+    gh pr checkout 42                Check out PR #42 locally
+    gh pr review --approve           Approve the current PR
+    gh pr review --request-changes   Request changes
+    gh pr merge --squash             Squash-merge the current PR
+
+  Working with issues:
+    gh issue list                    List open issues
+    gh issue create                  Create a new issue interactively
+
+  Why this matters: you stay in flow. Create a branch, commit, push,
+  open a PR, respond to review feedback, and merge -- all from the
+  terminal. No context-switching to the browser.
+
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   5. TUTORIAL: Code Review with Git

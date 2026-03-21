@@ -113,8 +113,9 @@
 
   THE DIFFERENCE MATTERS:
   If main has had 10 new commits since the branch point, two-dot includes
-  all of them (shown in reverse), which mixes feature changes with
-  unrelated main changes. Three-dot isolates just the feature work.
+  all of them, which mixes feature changes with unrelated main changes.
+  Three-dot isolates just the feature work by comparing against the
+  merge-base (the point where the branches diverged).
 
   Commands:
     git diff main..feature-branch          Full diff between branch tips

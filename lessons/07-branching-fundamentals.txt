@@ -29,8 +29,8 @@
     ├── feature/api-endpoints   (contains: 2d9a119...)
     └── feature/database        (contains: b690978...)
 
-  Each of those files is literally a single line of text -- a 40-byte SHA-1
-  hash pointing to the tip commit of that branch.
+  Each of those files is literally a single line of text -- a 40-character
+  SHA-1 hash pointing to the tip commit of that branch.
 
   How branches relate to commits (ASCII diagram):
 
@@ -324,7 +324,7 @@
   KEY TAKEAWAYS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-  1. A branch is just a 40-byte SHA pointer stored in .git/refs/heads/.
+  1. A branch is just a 40-character SHA pointer stored in .git/refs/heads/.
      Creating one is nearly free -- do it often.
 
   2. HEAD tells Git which branch you're on. It usually points to a branch

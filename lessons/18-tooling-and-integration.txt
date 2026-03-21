@@ -479,7 +479,7 @@
   | Stash management          | git stash   | lazygit (panel 5)   |
   | PR review (diff)          | git diff    | :DiffviewOpen       |
   | Search history            | git log -S  | tig / flog          |
-  | Cherry-pick               | git cherry  | lazygit (c)         |
+  | Cherry-pick               | git cherry-pick | lazygit (c)     |
   | Force push safely         | git push    | git pushf alias     |
   | Sign commits              | git commit  | gpg/ssh auto-sign   |
   | Enforce conventions       | manual      | pre-commit hooks    |

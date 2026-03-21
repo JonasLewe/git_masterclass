@@ -40,9 +40,11 @@
       Shorthand for --include-untracked.
 
     git stash --keep-index
-      Stash unstaged changes only. Keeps your staged changes in the
-      index. Useful when you have carefully staged some work and want
-      to stash the rest.
+      Stash ALL changes (staged + unstaged) but restore your staged
+      changes to the working directory and index afterward. The stash
+      itself contains everything. Your working directory is left with
+      only the staged changes -- useful for testing what you are about
+      to commit in isolation.
 
     git stash -p
       Interactive: choose which hunks to stash, like "git add -p"

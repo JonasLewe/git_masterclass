@@ -326,7 +326,7 @@ git rebase -i exercise/interactive-rebase-start
 # reword abc1236 asdfasdf config stuff            ← reword this
 # drop abc1237 add debug logging                  ← drop this entirely
 # pick abc1238 feat: add detailed health check info
-# squash abc1239 fixup: add min page size to config  ← squash into reword commit
+# squash abc1239 fixup: add min page size to config  ← squash into health check above
 # pick abc1240 feat: add pagination parameter validation
 
 # Save and close. Git will:

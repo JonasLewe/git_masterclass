@@ -230,6 +230,12 @@
     git reset --hard <commit>   Jump to specific commit, destroy everything
     git reset HEAD <file>       Unstage a file (without undoing commits)
 
+  NOTE: Since Git 2.23 (2019), the modern way to unstage a file is
+  "git restore --staged <file>" (replaces "git reset HEAD <file>"),
+  and "git restore <file>" replaces "git checkout -- <file>" for
+  discarding working directory changes. The reset command above
+  still works, but the restore variants are clearer in intent.
+
   TRY IT NOW:
   > 1. Create three quick commits:
   >      echo "a" > a.txt && git add a.txt && git commit -m "add a"
