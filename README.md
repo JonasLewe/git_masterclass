@@ -78,19 +78,37 @@ commit-by-commit across the history of this repo.
 | 18 | [Tooling & Integration](lessons/18-tooling-and-integration.txt) | lazygit, fugitive, delta, hooks, signing |
 | 19 | [lazygit Deep Dive](lessons/19-lazygit-deep-dive.txt) | Custom patches, bisect, worktrees, undo/redo, config |
 
+### Module 7: Mastery
+
+| # | Lesson | What You'll Learn |
+|---|--------|-------------------|
+| 20 | [.gitattributes and Line Endings](lessons/20-gitattributes-and-line-endings.txt) | File attributes, line ending normalization, merge strategies per file |
+| 21 | [Large Repos and Performance](lessons/21-large-repos-and-performance.txt) | Git LFS, sparse checkout, partial clone, git maintenance |
+| 22 | [History Surgery](lessons/22-history-surgery.txt) | git filter-repo, removing secrets, BFG Cleaner |
+| 23 | [Submodules and Subtree](lessons/23-submodules-and-subtree.txt) | Multi-repo strategies, submodules vs subtree |
+| 24 | [Advanced Rebase and Range-Diff](lessons/24-advanced-rebase-and-range-diff.txt) | --onto, range-diff, stacked PRs, advanced interactive rebase |
+
 ## Repository Structure
 
 ```
 git_masterclass/
-├── README.md               ← You are here
-├── lessons/                 ← 18 lesson files (read in order)
+├── README.md                ← You are here
+├── lessons/                 ← 24 lesson files (read in order)
 ├── practice_files/
 │   ├── webapp/              ← Flask app (the project you "built")
-│   │   ├── app.py
-│   │   ├── models.py
-│   │   ├── utils.py
-│   │   ├── config.py
-│   │   └── tests/
+│   │   ├── app.py           ← Application factory with CRUD API
+│   │   ├── models.py        ← Task and Category classes
+│   │   ├── bulk.py          ← Bulk operations
+│   │   ├── config.py        ← Configuration
+│   │   ├── errors.py        ← Custom error classes
+│   │   ├── export.py        ← Data export
+│   │   ├── middleware.py    ← Request middleware
+│   │   ├── search.py        ← Search functionality
+│   │   ├── stats.py         ← Statistics endpoints
+│   │   ├── utils.py         ← Utility functions
+│   │   ├── validators.py    ← Input validation
+│   │   ├── requirements.txt
+│   │   └── tests/           ← pytest test suite
 │   └── infrastructure/      ← DevOps config files
 │       ├── Dockerfile
 │       ├── docker-compose.yml
@@ -98,7 +116,10 @@ git_masterclass/
 │       └── .github/workflows/ci.yml
 ├── solutions/hints.md       ← Exercise solutions (try first!)
 ├── cheatsheet.md            ← Quick-reference command card
-└── scripts/reset.sh         ← Reset exercises to starting state
+├── scripts/
+│   ├── reset.sh             ← Reset exercises to starting state
+│   └── build_repo.sh        ← Rebuild full repo with all exercise branches
+└── Makefile                 ← Dev commands: make test, make lint, etc.
 ```
 
 ## Branches in This Repo

@@ -1,0 +1,628 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 23: Submodules and Subtree
+==============================================================================
+
+  Sooner or later, every project needs code from another repository. Maybe
+  you share a utility library across multiple services. Maybe you vendor a
+  third-party dependency. Maybe your monorepo grew legs and split into
+  smaller repos that still need to compose together.
+
+  Git offers two built-in mechanisms for embedding one repository inside
+  another: submodules and subtrees. They solve the same problem from
+  opposite directions -- submodules store a *pointer* to another repo,
+  while subtrees store a *copy* of its content. Understanding both lets
+  you pick the right tool and avoid the traps that catch most teams.
+
+  Prerequisites: Lessons 1-18, especially remotes and branching.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: The Multi-Repo Problem
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Imagine you maintain two projects:
+
+    my-webapp/          Your main application
+    shared-utils/       A library used by my-webapp and three other services
+
+  You want shared-utils to live inside my-webapp/vendor/shared-utils so
+  that your build can find it. But shared-utils has its own repository,
+  its own release cycle, and its own contributors.
+
+  The naive solutions all break down:
+
+    Copy-paste the code       -> Impossible to track upstream changes
+    Symlink to a local clone  -> Only works on your machine
+    Zip and commit            -> Loses history, manual update process
+
+  Git provides two proper approaches:
+
+    Submodules (the pointer approach):
+      Your repo stores a reference to a specific commit in the other repo.
+      The actual code is fetched separately. Think of it as a symbolic
+      link that points to a commit SHA.
+
+    Subtree (the copy approach):
+      Git merges the other repo's content directly into a subdirectory
+      of your repo. The files are real, committed files. No special
+      clone steps needed.
+
+  Quick comparison -- when to use which:
+
+    +---------------------------+----------------+------------------+
+    | Scenario                  | Submodule      | Subtree          |
+    +---------------------------+----------------+------------------+
+    | Pin to exact commit       | Natural fit    | Possible, harder |
+    | Simple clone for new devs | No (extra step)| Yes              |
+    | Contribute back upstream  | Easy           | Possible         |
+    | Avoid repo size bloat     | Yes            | No (copies code) |
+    | Few external deps         | Fine           | Fine             |
+    | Many external deps        | Gets painful   | Gets heavy       |
+    +---------------------------+----------------+------------------+
+
+  TRY IT NOW:
+  > 1. Think about your own projects. Do any of them include code
+  >    from another repository? How do you manage that today?
+  > 2. Consider: would a pointer (submodule) or a copy (subtree)
+  >    be a better fit? Keep this in mind as you work through the
+  >    lesson.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Git Submodules -- The Pointer Approach
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  A submodule is a full Git repository nested inside another Git
+  repository. The parent repo does NOT store the submodule's files
+  directly. Instead, it stores two things:
+
+    1. A .gitmodules file mapping a path to a remote URL
+    2. A tree entry recording the exact commit SHA the submodule
+       should be checked out at
+
+  Adding a submodule:
+
+    git submodule add https://github.com/user/shared-utils.git vendor/shared-utils
+
+  This does three things:
+    - Clones shared-utils into vendor/shared-utils/
+    - Creates (or updates) .gitmodules with the mapping
+    - Stages a special "gitlink" entry in the index
+
+  The .gitmodules file looks like:
+
+    [submodule "vendor/shared-utils"]
+        path = vendor/shared-utils
+        url = https://github.com/user/shared-utils.git
+
+  How the parent repo sees the submodule:
+
+    ┌─────────────────────── Parent Repo ───────────────────────┐
+    │                                                           │
+    │  .gitmodules          "vendor/shared-utils" -> URL        │
+    │                                                           │
+    │  Tree entry:          vendor/shared-utils -> commit a1b2c │
+    │                       (type: "commit", not "tree")        │
+    │                                                           │
+    │  ┌──────────── Submodule (separate .git) ──────────────┐  │
+    │  │  vendor/shared-utils/                               │  │
+    │  │    src/utils.py                                     │  │
+    │  │    README.md                                        │  │
+    │  │    HEAD -> a1b2c3d                                  │  │
+    │  └─────────────────────────────────────────────────────┘  │
+    └───────────────────────────────────────────────────────────┘
+
+  The submodule directory has its own .git (stored under
+  .git/modules/<path> in the parent, with a .git file pointing there).
+
+  Cloning a repo that contains submodules:
+
+    # Option 1: Clone with submodules in one step
+    git clone --recurse-submodules https://github.com/user/my-webapp.git
+
+    # Option 2: Clone first, then init submodules
+    git clone https://github.com/user/my-webapp.git
+    cd my-webapp
+    git submodule update --init --recursive
+
+  The --recursive flag handles nested submodules (submodules within
+  submodules). Always use it unless you know there is no nesting.
+
+  Updating submodules to their latest upstream commit:
+
+    git submodule update --remote
+
+  This fetches from each submodule's remote and checks out the latest
+  commit on the tracked branch (default: the remote's HEAD). The parent
+  repo will then show a dirty state because the submodule pointer has
+  changed. You need to commit that change:
+
+    git add vendor/shared-utils
+    git commit -m "Update shared-utils to latest"
+
+  Making changes inside a submodule -- the detached HEAD trap:
+
+    cd vendor/shared-utils
+    git status
+    # HEAD detached at a1b2c3d   <-- THIS is the trap!
+
+  The submodule is checked out at a specific commit, not a branch.
+  To make changes, you must first checkout a branch:
+
+    cd vendor/shared-utils
+    git checkout main
+    # ... edit, commit, push ...
+    cd ../..
+    git add vendor/shared-utils
+    git commit -m "Update submodule pointer after my changes"
+
+  Removing a submodule (the multi-step dance):
+
+    # Step 1: Deinit -- removes the submodule's working directory
+    git submodule deinit vendor/shared-utils
+
+    # Step 2: Remove from index and .gitmodules
+    git rm vendor/shared-utils
+
+    # Step 3: Clean up .git/modules
+    rm -rf .git/modules/vendor/shared-utils
+
+    # Step 4: Commit the removal
+    git commit -m "Remove shared-utils submodule"
+
+  TRY IT NOW:
+  > 1. Create a temporary repo to act as our "shared library":
+  >      mkdir /tmp/shared-lib && cd /tmp/shared-lib
+  >      git init && echo "# Shared Lib" > README.md
+  >      git add . && git commit -m "Initial shared-lib commit"
+  > 2. In a separate temporary project, add it as a submodule:
+  >      mkdir /tmp/my-project && cd /tmp/my-project && git init
+  >      echo "# My Project" > README.md
+  >      git add . && git commit -m "Init project"
+  >      git submodule add /tmp/shared-lib vendor/shared-lib
+  > 3. Inspect what was created:
+  >      cat .gitmodules
+  >      git status
+  >      git diff --cached
+  > 4. Commit and verify:
+  >      git commit -m "Add shared-lib submodule"
+  >      git log --oneline
+  > 5. Clean up when done:
+  >      rm -rf /tmp/shared-lib /tmp/my-project
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Submodule Pitfalls and Best Practices
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Submodules have a reputation for being confusing. Most of the pain
+  comes from a handful of common mistakes.
+
+  PITFALL 1: Detached HEAD inside submodules
+
+    Every time you run "git submodule update", the submodule is checked
+    out at the recorded commit -- in detached HEAD state. If you make
+    commits while detached, they are easy to lose.
+
+    Fix: Always "git checkout <branch>" inside the submodule before
+    making changes.
+
+  PITFALL 2: Forgetting to push submodule changes before pushing parent
+
+    You update the submodule, commit the pointer change in the parent,
+    and push the parent. But you forgot to push the submodule. Now
+    anyone who clones gets an error: the commit the parent points to
+    does not exist on the remote.
+
+    Fix: Use --recurse-submodules when pushing:
+
+      git push --recurse-submodules=on-demand
+
+    This pushes any submodule commits that the parent references but
+    that have not been pushed yet. Make it the default:
+
+      git config push.recurseSubmodules on-demand
+
+  PITFALL 3: Submodules not updating on checkout/pull
+
+    You switch branches and the submodule content does not change, even
+    though different branches point to different submodule commits.
+
+    Fix: Tell Git to auto-update submodules on checkout and pull:
+
+      git config submodule.recurse true
+
+    Or always remember to run after switching branches:
+
+      git submodule update --recursive
+
+  BEST PRACTICES:
+
+    1. Set these in every repo that uses submodules:
+         git config submodule.recurse true
+         git config push.recurseSubmodules on-demand
+
+    2. Document submodule setup in your README.
+
+    3. In CI/CD, always clone with --recurse-submodules or run
+       "git submodule update --init --recursive" as a pipeline step.
+
+    4. If many developers frequently update the submodule, submodules
+       become painful. Consider subtree or a package manager instead.
+
+  TRY IT NOW:
+  > 1. Check your global config for submodule settings:
+  >      git config --global --list | grep submodule
+  >      git config --global --list | grep recurse
+  > 2. Set recommended defaults:
+  >      git config --global submodule.recurse true
+  >      git config --global push.recurseSubmodules on-demand
+
+  LAZYGIT:
+    In lazygit, submodules appear in the Files panel. Press Enter on a
+    submodule to open a lazygit instance inside it. You can stage, commit,
+    and push from within that nested instance. Press Escape to return to
+    the parent repo.
+
+  NEOVIM:
+    Fugitive handles submodules transparently. Running :Git submodule
+    update --init --recursive works directly from the command line inside
+    Neovim. The Telescope file finder also picks up files inside
+    submodule directories.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Git Subtree -- The Copy Approach
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git subtree takes a completely different approach. Instead of storing
+  a pointer, it copies the other repository's content directly into a
+  subdirectory of your project and commits it as regular files.
+
+  There is no .gitmodules, no special clone step, no detached HEAD.
+  Anyone who clones your repo gets the subtree content automatically.
+
+  Adding a subtree:
+
+    git subtree add --prefix=vendor/shared-lib \
+        https://github.com/user/shared-lib.git main --squash
+
+  This does the following:
+    1. Fetches the shared-lib repository
+    2. Squashes its history into a single commit (because of --squash)
+    3. Merges that commit into your repo under vendor/shared-lib/
+
+  How subtree merges content:
+
+    ┌──────────────── Your Repo (after subtree add) ────────────────┐
+    │                                                               │
+    │  README.md                    (your file)                     │
+    │  src/app.py                   (your file)                     │
+    │  vendor/shared-lib/           (subtree -- real files!)        │
+    │    ├── README.md              (from shared-lib repo)          │
+    │    ├── src/utils.py           (from shared-lib repo)          │
+    │    └── tests/test_utils.py    (from shared-lib repo)          │
+    │                                                               │
+    │  No .gitmodules. No special entries. Just files.              │
+    └───────────────────────────────────────────────────────────────┘
+
+  Pulling updates from upstream:
+
+    git subtree pull --prefix=vendor/shared-lib \
+        https://github.com/user/shared-lib.git main --squash
+
+  This fetches new changes and merges them into your subtree directory.
+
+  Pushing changes back to the upstream repo:
+
+    git subtree push --prefix=vendor/shared-lib \
+        https://github.com/user/shared-lib.git main
+
+  This extracts commits that touched vendor/shared-lib/, rewrites them
+  to apply at the root of the shared-lib repo, and pushes them.
+
+  The --squash flag -- why you almost always want it:
+
+    Without --squash, the entire history of the external repo gets
+    merged into your project's history. This creates a tangled commit
+    graph that is difficult to read and understand.
+
+    With --squash, the external history is collapsed into a single merge
+    commit. Your log stays clean, and "git log -- vendor/shared-lib"
+    shows clear "pull from upstream" merge commits.
+
+  Using a remote alias to avoid repeating the URL:
+
+    git remote add shared-lib https://github.com/user/shared-lib.git
+    git subtree pull --prefix=vendor/shared-lib shared-lib main --squash
+
+  TRY IT NOW:
+  > 1. Create a temporary "library" repo:
+  >      mkdir /tmp/subtree-lib && cd /tmp/subtree-lib
+  >      git init && echo "v1" > version.txt
+  >      git add . && git commit -m "v1 of subtree-lib"
+  > 2. Create a project and add the subtree:
+  >      mkdir /tmp/subtree-project && cd /tmp/subtree-project
+  >      git init && echo "# Project" > README.md
+  >      git add . && git commit -m "Init project"
+  >      git subtree add --prefix=vendor/subtree-lib \
+  >          /tmp/subtree-lib main --squash
+  > 3. Inspect the result:
+  >      ls vendor/subtree-lib/
+  >      git log --oneline --graph
+  > 4. Make an upstream change and pull it:
+  >      cd /tmp/subtree-lib
+  >      echo "v2" > version.txt
+  >      git add . && git commit -m "v2 of subtree-lib"
+  >      cd /tmp/subtree-project
+  >      git subtree pull --prefix=vendor/subtree-lib \
+  >          /tmp/subtree-lib main --squash
+  > 5. Check: cat vendor/subtree-lib/version.txt  (should show "v2")
+  > 6. Clean up: rm -rf /tmp/subtree-lib /tmp/subtree-project
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Submodules vs Subtree -- Deep Comparison
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Both approaches solve the same fundamental problem but make opposite
+  trade-offs. Use this table when deciding for your project:
+
+  +-----------------------------+--------------------------+-------------------------+
+  | Aspect                      | Submodule                | Subtree                 |
+  +-----------------------------+--------------------------+-------------------------+
+  | What is stored              | Pointer (commit SHA)     | Full copy of files      |
+  +-----------------------------+--------------------------+-------------------------+
+  | .gitmodules file            | Yes, required            | No                      |
+  +-----------------------------+--------------------------+-------------------------+
+  | Setup complexity            | Moderate                 | Low                     |
+  +-----------------------------+--------------------------+-------------------------+
+  | Clone experience            | Needs --recurse or       | Just "git clone", files |
+  |                             | extra init step          | are already there       |
+  +-----------------------------+--------------------------+-------------------------+
+  | Update workflow             | git submodule update     | git subtree pull        |
+  |                             | --remote, then commit    | (single command)        |
+  +-----------------------------+--------------------------+-------------------------+
+  | CI/CD complexity            | Must add init/update     | No extra steps          |
+  |                             | step to pipeline         |                         |
+  +-----------------------------+--------------------------+-------------------------+
+  | Repo disk usage             | Small (only pointer)     | Larger (full copy)      |
+  +-----------------------------+--------------------------+-------------------------+
+  | History visibility          | Separate (must cd into   | Interleaved with your   |
+  |                             | submodule to see log)    | project history         |
+  +-----------------------------+--------------------------+-------------------------+
+  | Contributing back upstream  | Easy (it is a real repo) | Possible with           |
+  |                             |                          | git subtree push        |
+  +-----------------------------+--------------------------+-------------------------+
+  | Removing the dependency     | Multi-step deinit dance  | Just delete the dir     |
+  |                             |                          | and commit              |
+  +-----------------------------+--------------------------+-------------------------+
+  | When it shines              | Pinning exact versions,  | Simple vendoring, few   |
+  |                             | active upstream dev,     | contributors, read-only |
+  |                             | many shared repos        | dependencies            |
+  +-----------------------------+--------------------------+-------------------------+
+  | When it hurts               | Many developers, CI      | Large dependencies,     |
+  |                             | complexity, forgotten    | frequent two-way sync,  |
+  |                             | init steps               | bloated repo size       |
+  +-----------------------------+--------------------------+-------------------------+
+
+  A rule of thumb:
+
+    - If you actively develop in both repos and need precise version
+      pinning, use submodules.
+    - If you want simplicity and your team rarely touches the vendored
+      code, use subtree.
+    - If neither feels right, reach for a package manager instead
+      (see next section).
+
+  TRY IT NOW:
+  > 1. Look at the table above. Which approach matches your team's
+  >    workflow better?
+  > 2. Consider: how often do you update the external dependency?
+  >    Daily? Monthly? Yearly? Frequent updates favor submodules.
+  >    Rare updates favor subtree.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Alternatives Worth Knowing
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Before reaching for submodules or subtrees, ask yourself: is there a
+  simpler solution?
+
+  PACKAGE MANAGERS -- usually the better answer:
+
+    If your dependency is a library, use the language's package manager:
+
+      npm / yarn / pnpm       JavaScript/TypeScript
+      pip / poetry / uv       Python
+      cargo                   Rust
+      go modules              Go
+      Maven / Gradle          Java
+
+    Package managers handle versioning, dependency resolution, caching,
+    and lockfiles. They are battle-tested and understood by every
+    developer. Submodules and subtrees should only be used when a
+    package manager cannot solve the problem (e.g., shared config files,
+    cross-language dependencies, or private repos without a registry).
+
+  GIT X-MODULES:
+
+    A newer, less widely adopted approach that tries to improve on
+    submodules. It allows partial checkouts and better integration with
+    sparse-checkout. Still experimental and not available in stock Git.
+
+  MONOREPO TOOLS:
+
+    If your organization has many interdependent repos, consider a
+    monorepo with dedicated tooling:
+
+      Nx            JavaScript/TypeScript monorepos
+      Turborepo     JavaScript/TypeScript build system
+      Bazel         Language-agnostic, used by Google
+      Pants         Python-focused monorepo tool
+
+    These tools handle dependency graphs, incremental builds, and
+    affected-project detection -- problems that submodules and subtrees
+    do not solve.
+
+  GIT ARCHIVE FOR READ-ONLY VENDORING:
+
+    If you only need a snapshot of another repo (no updates, no push
+    back), git archive can export a clean copy without any Git metadata:
+
+      git archive --remote=git@github.com:user/shared-lib.git \
+          HEAD --prefix=vendor/shared-lib/ | tar -x
+
+    This gives you a directory of files with no Git history, no
+    .gitmodules, and no submodule complexity. Commit the result as
+    regular files. To update, run the command again and commit the diff.
+
+  TRY IT NOW:
+  > 1. Think about a dependency you currently manage with copy-paste
+  >    or manual vendoring. Could a package manager handle it?
+  > 2. If you work in a multi-repo organization, look into Nx or
+  >    Turborepo -- they often eliminate the need for submodules
+  >    entirely.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  CHALLENGE: Submodule and Subtree Side-by-Side          Difficulty: ***
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GOAL:
+    Set up the same external library as both a submodule and a subtree
+    in two separate projects. Update the library and pull changes into
+    both. Compare the experience.
+
+  SETUP:
+    Create the shared library:
+      mkdir /tmp/challenge-lib && cd /tmp/challenge-lib
+      git init
+      echo "function greet() { return 'hello'; }" > lib.js
+      git add . && git commit -m "Initial lib commit"
+
+  STEPS:
+
+    Part A -- Submodule project:
+
+    1. Create the project:
+         mkdir /tmp/challenge-submod && cd /tmp/challenge-submod
+         git init && echo "# Submodule Project" > README.md
+         git add . && git commit -m "Init"
+
+    2. Add the library as a submodule:
+         git submodule add /tmp/challenge-lib vendor/lib
+
+    3. Commit: git commit -m "Add lib submodule"
+
+    4. Inspect: cat .gitmodules && ls vendor/lib/
+
+    Part B -- Subtree project:
+
+    5. Create the project:
+         mkdir /tmp/challenge-subtree && cd /tmp/challenge-subtree
+         git init && echo "# Subtree Project" > README.md
+         git add . && git commit -m "Init"
+
+    6. Add the library as a subtree:
+         git subtree add --prefix=vendor/lib \
+             /tmp/challenge-lib main --squash
+
+    7. Inspect: ls vendor/lib/ && git log --oneline --graph
+
+    Part C -- Update the library and pull into both:
+
+    8. Make a change in the shared library:
+         cd /tmp/challenge-lib
+         echo "function farewell() { return 'goodbye'; }" >> lib.js
+         git add . && git commit -m "Add farewell function"
+
+    9. Pull into the submodule project:
+         cd /tmp/challenge-submod
+         git submodule update --remote
+         git add vendor/lib
+         git commit -m "Update lib submodule"
+
+    10. Pull into the subtree project:
+          cd /tmp/challenge-subtree
+          git subtree pull --prefix=vendor/lib \
+              /tmp/challenge-lib main --squash
+
+    Part D -- Compare:
+
+    11. In both projects, run:
+          git log --oneline --graph
+          cat vendor/lib/lib.js
+        Notice how the submodule project has a clean log but requires
+        the extra "git submodule update" step. The subtree project has
+        merge commits but needed no special setup.
+
+    12. Try cloning the submodule project:
+          git clone /tmp/challenge-submod /tmp/clone-submod
+          ls /tmp/clone-submod/vendor/lib/
+          (Empty! You need --recurse-submodules or git submodule init)
+
+    13. Try cloning the subtree project:
+          git clone /tmp/challenge-subtree /tmp/clone-subtree
+          ls /tmp/clone-subtree/vendor/lib/
+          (Files are there immediately. No extra steps.)
+
+  CLEAN UP:
+    rm -rf /tmp/challenge-lib /tmp/challenge-submod \
+           /tmp/challenge-subtree /tmp/clone-submod /tmp/clone-subtree
+
+  LAZYGIT:
+    For the submodule project, open lazygit and navigate to the
+    submodule in the Files panel. Press Enter to enter it. You can
+    fetch and checkout within the submodule's lazygit view.
+
+  NEOVIM:
+    Fugitive's :Git commands work seamlessly for both submodule and
+    subtree operations. Use :Git submodule update --remote or
+    :Git subtree pull --prefix=... directly.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. Submodules store a pointer (commit SHA) to another repo. The parent
+     repo records which commit to check out via .gitmodules and a
+     special tree entry. Lightweight but requires extra clone/init steps.
+
+  2. Subtrees copy another repo's content into a subdirectory as regular
+     files. No .gitmodules, no special clone steps, but increases repo
+     size and interleaves history.
+
+  3. After adding a submodule, always set these configs:
+       git config submodule.recurse true
+       git config push.recurseSubmodules on-demand
+
+  4. The detached HEAD trap is the most common submodule mistake.
+     Always checkout a branch before making changes inside a submodule.
+
+  5. Use --squash with git subtree add/pull to keep your history clean.
+     Without it, the external repo's full history pollutes your log.
+
+  6. Removing a submodule requires three steps: deinit, git rm, and
+     cleaning up .git/modules/. Removing a subtree is just deleting the
+     directory and committing.
+
+  7. Before using either, ask: can a package manager (npm, pip, cargo)
+     solve this instead? Package managers are almost always simpler.
+
+  8. For large organizations with many interdependent repos, consider
+     monorepo tools (Nx, Turborepo, Bazel) over submodules.
+
+  9. Submodules shine when you need precise version pinning and active
+     two-way development. Subtrees shine for simple, read-mostly
+     vendoring with minimal friction for new contributors.
+
+  10. Document your choice in the project README. Future contributors
+      will thank you.
+
+
+==============================================================================
+  End of Lesson 23 -- Next: Lesson 24: Advanced Rebase and Range-Diff
+==============================================================================

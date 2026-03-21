@@ -1,0 +1,601 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 22: History Surgery
+==============================================================================
+
+  Sometimes you need to do more than rewrite a commit message or squash a
+  few commits. Sometimes you need to reach deep into your repository's
+  history and surgically remove something that should never have been
+  there — an API key, a 200 MB binary, an entire directory that belongs
+  in a different repo.
+
+  This is history surgery: the art of rewriting every commit in your
+  repository, not just the recent ones. It is powerful, irreversible
+  (once force-pushed), and demands coordination with every collaborator.
+
+  This lesson covers:
+
+    1. When you need history surgery (and why regular git rm fails)
+    2. git filter-repo — the modern, recommended tool
+    3. BFG Repo-Cleaner — the fast alternative for common cases
+    4. Finding what is bloating your repo
+    5. git filter-branch — the legacy tool you should recognize
+    6. After rewriting — coordination with your team
+
+  By the end, you will know how to scrub secrets, shrink bloated repos,
+  and extract subdirectories — safely and with full awareness of the
+  consequences.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: When You Need History Surgery
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  History surgery means rewriting every commit that ever touched a
+  particular file or path. Here are the most common scenarios:
+
+  ACCIDENTALLY COMMITTED SECRETS
+    You committed .env with your database password, an API key in
+    config.json, or an AWS token in a script. Even if you delete the
+    file in the next commit, the secret is still in history. Anyone
+    who clones the repo can check out the old commit and read it.
+
+  HUGE FILES BLOATING THE REPO
+    Someone committed a 500 MB video, a database dump, or a folder
+    of vendor binaries. Even after deleting them, git clone still
+    downloads every version of every file that ever existed. Your
+    repo stays bloated forever.
+
+  SPLITTING A SUBDIRECTORY INTO ITS OWN REPO
+    Your monorepo has grown, and you want to extract src/billing/
+    into a standalone repository — with its full commit history.
+
+  CHANGING AUTHOR INFORMATION
+    A contributor used the wrong email across 200 commits, and you
+    need to fix it for compliance or attribution.
+
+  WHY REGULAR `git rm` DOES NOT HELP
+
+    $ git rm secrets.env
+    $ git commit -m "Remove secrets"
+
+    This removes the file from the CURRENT tree. But the old commit
+    that added it still contains the file. Anyone can do:
+
+    $ git log --all -- secrets.env
+    $ git show <old-commit>:secrets.env    # <-- secret is RIGHT HERE
+
+    To truly remove a file, you must rewrite every commit that ever
+    contained it.
+
+  +------------------------------------------------------------------+
+  |  WARNING: All history rewriting changes commit hashes.            |
+  |                                                                    |
+  |  Every commit that is rewritten gets a NEW hash. Every commit     |
+  |  that comes AFTER it also gets a new hash (because its parent     |
+  |  changed). This means:                                             |
+  |                                                                    |
+  |    - All collaborators must re-clone or hard-reset                 |
+  |    - Open pull requests may break                                  |
+  |    - CI/CD references to specific commits become invalid           |
+  |    - Tags and branches are updated, but forks are NOT              |
+  |                                                                    |
+  |  ALWAYS coordinate with your team before rewriting shared history. |
+  +------------------------------------------------------------------+
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: git filter-repo (The Modern Way)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git-filter-repo is the officially recommended replacement for
+  git filter-branch. It is faster, safer, and far less error-prone.
+
+  WHY filter-branch IS DEPRECATED
+
+    - Extremely slow on large repos (rewrites every tree object)
+    - Confusing syntax with shell eval pitfalls
+    - Easy to corrupt your repo if you make a mistake
+    - The Git project itself recommends filter-repo instead
+
+  INSTALLATION
+
+    # Via pip (works everywhere)
+    pip install git-filter-repo
+
+    # Arch Linux / CachyOS
+    pacman -S git-filter-repo
+
+    # macOS (Homebrew)
+    brew install git-filter-repo
+
+    # Ubuntu / Debian
+    apt install git-filter-repo
+
+  IMPORTANT: git filter-repo requires a FRESH CLONE. It refuses to
+  run on a repo that has an 'origin' remote still configured, to
+  protect you from accidentally pushing rewritten history. Use the
+  --force flag to override this (if you know what you are doing).
+
+  REMOVING A FILE FROM ALL HISTORY
+
+    $ git filter-repo --invert-paths --path secrets.env
+
+    This rewrites every commit, removing secrets.env wherever it
+    appears. The --invert-paths flag means "keep everything EXCEPT
+    these paths."
+
+  REMOVING FILES BY GLOB PATTERN
+
+    $ git filter-repo --invert-paths --path-glob '*.zip'
+
+    Removes every .zip file from the entire history.
+
+  EXTRACTING A SUBDIRECTORY INTO ITS OWN REPO
+
+    $ git clone original-repo new-repo
+    $ cd new-repo
+    $ git filter-repo --subdirectory-filter src/billing/
+
+    After this, new-repo contains ONLY the contents of src/billing/
+    as the root, with only the commits that touched files in that
+    directory. Perfect for splitting a monorepo.
+
+  RENAMING / MOVING PATHS IN HISTORY
+
+    $ git filter-repo --path-rename old/:new/
+
+    Every commit is rewritten so that what was in old/ now appears
+    in new/. Useful when refactoring a directory structure and you
+    want history to reflect the new layout.
+
+  CHANGING AUTHOR INFORMATION
+
+    Create a mailmap file:
+
+      $ cat mailmap.txt
+      Correct Name <correct@email.com> <wrong@email.com>
+      Correct Name <correct@email.com> Old Name <old@email.com>
+
+    Then apply it:
+
+      $ git filter-repo --mailmap mailmap.txt
+
+    Every commit by <wrong@email.com> or Old Name is rewritten with
+    the correct identity.
+
+  STRIPPING LARGE BLOBS
+
+    $ git filter-repo --strip-blobs-bigger-than 10M
+
+    Removes any blob (file version) larger than 10 MB from every
+    commit. A quick way to slim down a repo without identifying
+    specific files.
+
+  TRY IT NOW (safe — uses a throwaway clone):
+  > 1. Clone a fresh copy of this repo to experiment with:
+  >      cd /tmp
+  >      git clone /path/to/your/repo filter-repo-playground
+  >      cd filter-repo-playground
+  > 2. Create a "secret" in history:
+  >      echo "API_KEY=supersecret123" > secrets.env
+  >      git add secrets.env && git commit -m "Add config"
+  >      git rm secrets.env && git commit -m "Remove secrets"
+  > 3. Confirm the secret is still in history:
+  >      git log --all -- secrets.env
+  >      git show HEAD~1:secrets.env    # Still there!
+  > 4. Nuke it with filter-repo:
+  >      git filter-repo --invert-paths --path secrets.env --force
+  > 5. Verify it is truly gone:
+  >      git log --all -- secrets.env   # No results
+  >      git show HEAD:secrets.env      # Error — file does not exist
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: BFG Repo-Cleaner
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  BFG Repo-Cleaner is a faster, simpler alternative to filter-repo
+  for the most common history surgery tasks: removing large files
+  and replacing sensitive text. It is written in Scala and runs on
+  the JVM.
+
+  INSTALLATION
+
+    # Download the jar (requires Java 8+)
+    # https://rtyley.github.io/bfg-repo-cleaner/
+
+    # Run it directly:
+    java -jar bfg.jar <options>
+
+    # Or create an alias:
+    alias bfg='java -jar /path/to/bfg.jar'
+
+  REMOVE FILES BY NAME
+
+    $ bfg --delete-files passwords.txt
+
+    Removes every file named passwords.txt from history. Unlike
+    filter-repo, BFG protects your current (HEAD) commit by default
+    — it only rewrites older history.
+
+  REMOVE FILES BY SIZE
+
+    $ bfg --strip-blobs-bigger-than 100M
+
+    Removes any file version larger than 100 MB from history.
+
+  REPLACE SENSITIVE TEXT
+
+    Create a replacements file:
+
+      $ cat replacements.txt
+      PASSWORD123                      # literal text to replace
+      regex:sk_live_[a-zA-Z0-9]{24}   # regex pattern
+
+    Then run:
+
+      $ bfg --replace-text replacements.txt
+
+    BFG replaces every occurrence with ***REMOVED*** in all
+    historical commits.
+
+  AFTER BFG — CLEANUP
+
+    BFG rewrites commits but leaves the old objects in Git's reflog
+    and object store. You must clean them up:
+
+      $ git reflog expire --expire=now --all
+      $ git gc --prune=now --aggressive
+
+    Without this step, the old data is still on disk (though not
+    reachable via normal Git commands).
+
+  COMPARISON: BFG vs filter-repo
+
+    +-------------------+-----------------------+------------------------+
+    | Feature           | BFG                   | filter-repo            |
+    +-------------------+-----------------------+------------------------+
+    | Speed             | Very fast (JVM)       | Fast (Python)          |
+    | Flexibility       | Limited (common ops)  | Full (arbitrary        |
+    |                   |                       | rewrites)              |
+    | Protects HEAD     | Yes (by default)      | No (rewrites all)      |
+    | Dependencies      | Java 8+               | Python 3.5+, git 2.24+ |
+    | Maintained        | Infrequent updates    | Actively maintained    |
+    | Path manipulation | No                    | Yes (rename, extract)  |
+    | Author rewriting  | No                    | Yes (mailmap)          |
+    | Recommended by    | Community             | Git project itself     |
+    +-------------------+-----------------------+------------------------+
+
+    Rule of thumb: Use filter-repo for anything complex. Use BFG
+    when you need a quick, simple purge and already have Java.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Finding What's Bloating Your Repo
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Before you can remove large objects, you need to find them. Git
+  stores objects in packfiles, and the usual `ls -la` will not tell
+  you which historical files are the biggest.
+
+  CHECK REPO SIZE
+
+    $ git count-objects -vH
+
+    Shows the total number and size of objects, both loose and
+    packed. The "size-pack" value is your repo's on-disk footprint.
+
+  LIST ALL OBJECTS WITH THEIR PATHS
+
+    $ git rev-list --objects --all | sort -k 2
+
+    This lists every object (blob, tree, commit) with the path it
+    was stored under. Useful for spotting unexpected files.
+
+  FIND THE LARGEST OBJECTS IN PACKFILES
+
+    $ git verify-pack -v .git/objects/pack/*.idx \
+        | sort -k 3 -n | tail -20
+
+    This shows the 20 largest objects by size. You get the object
+    hash, which you can then resolve to a filename:
+
+    $ git rev-list --objects --all | grep <hash>
+
+  USE filter-repo's --analyze FLAG
+
+    $ git filter-repo --analyze
+
+    This creates a .git/filter-repo/analysis/ directory with
+    reports including:
+      - blob-shas-and-paths.txt (every blob with its path and size)
+      - path-all-sizes.txt (cumulative size per path)
+      - directories-all-sizes.txt (cumulative size per directory)
+
+    This is the easiest way to get a comprehensive picture.
+
+  THIRD-PARTY TOOL: git-sizer
+
+    $ git-sizer --verbose
+
+    Analyzes your repo and flags anything unusual: trees with too
+    many entries, blobs that are too large, histories that are too
+    deep. Gives letter grades (A through F) for each metric.
+
+  TRY IT NOW:
+  > 1. Check your repo size:
+  >      git count-objects -vH
+  > 2. Find the largest packed objects:
+  >      git verify-pack -v .git/objects/pack/*.idx \
+  >          | sort -k 3 -n | tail -10
+  > 3. If you have git-filter-repo installed, run the analysis:
+  >      cd /tmp && git clone /path/to/repo analyze-test
+  >      cd analyze-test
+  >      git filter-repo --analyze
+  >      cat .git/filter-repo/analysis/blob-shas-and-paths.txt | head -30
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: The Nuclear Option — git filter-branch (Legacy)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  git filter-branch is the original tool for history rewriting. It
+  ships with Git itself, so it is always available. However, the Git
+  project has formally deprecated it in favor of filter-repo.
+
+  WHY YOU SHOULD NOT USE IT
+
+    - It is SLOW: rewrites every tree object even if unchanged
+    - It is DANGEROUS: uses shell eval, making quoting errors easy
+    - It creates a backup in refs/original/ that you must manually
+      clean up
+    - It has surprising behavior with merge commits and grafts
+    - The Git documentation itself says: "Please use an alternative
+      history filtering tool such as git filter-repo."
+
+  BASIC SYNTAX (for reference only)
+
+    # Remove a file from all history
+    $ git filter-branch --force --index-filter \
+        'git rm --cached --ignore-unmatch secrets.env' \
+        --prune-empty --tag-name-filter cat -- --all
+
+    # Change author info
+    $ git filter-branch --env-filter '
+      if [ "$GIT_AUTHOR_EMAIL" = "wrong@email.com" ]; then
+        export GIT_AUTHOR_EMAIL="correct@email.com"
+        export GIT_AUTHOR_NAME="Correct Name"
+      fi' -- --all
+
+  COMMON PITFALLS
+
+    - Forgetting --tag-name-filter cat (tags become detached)
+    - Running without --force on a previously filtered repo
+    - Not cleaning up refs/original/ afterwards
+    - Shell quoting errors in --tree-filter or --index-filter
+
+  MIGRATION PATH
+
+    If you find filter-branch commands in old documentation or
+    scripts, translate them to filter-repo:
+
+      filter-branch                      filter-repo equivalent
+      ─────────────────────────────────  ─────────────────────────
+      --index-filter 'git rm ...'        --invert-paths --path X
+      --subdirectory-filter dir/         --subdirectory-filter dir/
+      --env-filter (author rewrite)      --mailmap mailmap.txt
+      --tree-filter 'rm -f ...'          --invert-paths --path X
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: After Rewriting — Coordination
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You have rewritten history. Every commit hash has changed. Now
+  what? This is where most people get into trouble.
+
+  EVERYONE MUST RE-CLONE OR HARD RESET
+
+    After you force-push the rewritten history, every collaborator
+    must either:
+
+      # Option A: Fresh clone (safest)
+      rm -rf old-repo
+      git clone <url> repo
+
+      # Option B: Hard reset (if they have no local changes)
+      git fetch origin
+      git reset --hard origin/main
+
+    If they try to git pull, Git will attempt to merge the old
+    history with the new history, creating a nightmare of duplicate
+    commits.
+
+  FORCE-PUSH WITH --force-with-lease
+
+    Never use bare --force. Instead:
+
+      $ git push --force-with-lease origin main
+
+    This refuses to push if someone else has pushed commits since
+    your last fetch. It prevents you from accidentally overwriting
+    a colleague's work during the force-push.
+
+  PROTECTED BRANCHES
+
+    Most Git hosting platforms (GitHub, GitLab, Bitbucket) protect
+    the main branch from force-pushes by default. You will need to:
+
+      1. Temporarily disable branch protection (admin access)
+      2. Force-push the rewritten history
+      3. Re-enable branch protection immediately
+
+  GITHUB: "I STILL SEE THE OLD COMMITS"
+
+    Even after force-pushing, GitHub caches old commit objects. If
+    someone has the old commit hash, they can still view it via:
+
+      https://github.com/org/repo/commit/<old-hash>
+
+    To truly purge cached objects from GitHub:
+
+      1. Contact GitHub Support and request a garbage collection
+      2. Remove all forks (they share the same object store)
+      3. Wait for GitHub's GC to run (or request it manually)
+
+    This is especially important for leaked secrets. After rewriting
+    history, ALWAYS rotate the compromised credentials. Do not rely
+    solely on history deletion.
+
+  GIT NOTES AS A NON-DESTRUCTIVE ALTERNATIVE
+
+    If you need to annotate history without changing it (e.g., to
+    mark a commit as "contains known issue" or "reviewed by X"),
+    use git notes:
+
+      $ git notes add -m "This commit had a bug: see fix in abc123" <hash>
+      $ git log --show-notes
+
+    Notes attach metadata to commits without changing their hashes.
+    They can be pushed with:
+
+      $ git push origin refs/notes/*
+
+  TRY IT NOW (safe — uses a throwaway clone):
+  > 1. Set up a test scenario:
+  >      cd /tmp && mkdir history-surgery-test && cd history-surgery-test
+  >      git init && git commit --allow-empty -m "Initial commit"
+  >      echo "DB_PASS=hunter2" > .env
+  >      git add .env && git commit -m "Add config"
+  >      git rm .env && git commit -m "Oops, remove secrets"
+  > 2. Verify the secret is still in history:
+  >      git show HEAD~1:.env
+  > 3. Add a git note instead of rewriting:
+  >      git notes add -m "WARNING: contained secrets, rotated" HEAD~1
+  >      git log --show-notes
+  > 4. Notes do NOT remove the data — they just annotate.
+  >    For actual removal, use filter-repo (see Section 2).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. CHALLENGE: Find and Remove the Bloat               Difficulty: ****
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  SCENARIO:
+    You have inherited a repository that takes forever to clone.
+    Your job is to identify what is bloating it and remove the
+    offending files from history.
+
+  SETUP:
+    cd /tmp
+    mkdir bloat-challenge && cd bloat-challenge
+    git init
+
+    # Simulate a repo with bloat
+    echo "print('hello')" > app.py
+    git add app.py && git commit -m "Add application"
+
+    dd if=/dev/urandom of=database.dump bs=1M count=50
+    git add database.dump && git commit -m "Add database dump"
+
+    mkdir -p assets
+    dd if=/dev/urandom of=assets/video.mp4 bs=1M count=100
+    git add . && git commit -m "Add promotional video"
+
+    git rm database.dump assets/video.mp4
+    git commit -m "Clean up large files"
+
+    echo "print('hello world')" > app.py
+    git add app.py && git commit -m "Update application"
+
+  TASKS:
+    1. Check the repo size with git count-objects -vH
+       (It should be ~150 MB despite having almost no current files)
+
+    2. Find the largest objects using git verify-pack:
+         git verify-pack -v .git/objects/pack/*.idx \
+             | sort -k 3 -n | tail -5
+
+    3. Map those object hashes to filenames:
+         git rev-list --objects --all | grep <hash>
+
+    4. Remove both large files from history using filter-repo:
+         git filter-repo --invert-paths \
+             --path database.dump \
+             --path assets/video.mp4 \
+             --force
+
+    5. Run garbage collection:
+         git reflog expire --expire=now --all
+         git gc --prune=now --aggressive
+
+    6. Check the repo size again with git count-objects -vH
+       (It should now be a few KB)
+
+  BONUS:
+    Try the same cleanup using BFG instead:
+      bfg --strip-blobs-bigger-than 1M
+      git reflog expire --expire=now --all
+      git gc --prune=now --aggressive
+
+  LAZYGIT TIP:
+    lazygit does not have built-in support for filter-repo or BFG,
+    since these are repo-wide operations that affect all of history.
+    Use the terminal directly for history surgery. However, after
+    the rewrite, lazygit is excellent for verifying the result:
+    open lazygit and browse the commit history to confirm the large
+    files no longer appear in any commit's file list.
+
+  NEOVIM TIP:
+    If you use Neovim's built-in terminal (:terminal), you can run
+    filter-repo commands without leaving your editor. Use
+    :split | terminal to keep your code visible while running the
+    surgery in a split pane.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. Regular `git rm` only removes a file from the current tree.
+     The file remains in history and can be recovered by anyone
+     with access to the repo.
+
+  2. git filter-repo is the modern, recommended tool for history
+     surgery. It is fast, safe, and flexible. Use it for removing
+     files, extracting subdirectories, renaming paths, and fixing
+     author information.
+
+  3. BFG Repo-Cleaner is a simpler alternative for the most common
+     tasks: deleting files by name/size and replacing sensitive
+     text. It protects your HEAD commit by default.
+
+  4. Before removing bloat, FIND it: use git count-objects,
+     git verify-pack, or git filter-repo --analyze to identify
+     what is consuming space.
+
+  5. git filter-branch is deprecated. Recognize it in old docs
+     and scripts, but always use filter-repo instead.
+
+  6. After rewriting history, COORDINATE with your team:
+     - Force-push with --force-with-lease
+     - Everyone must re-clone or hard-reset
+     - Temporarily disable branch protection if needed
+
+  7. GitHub and other platforms cache old commits. After removing
+     secrets, ALWAYS rotate the compromised credentials. Never
+     assume that deleting history is sufficient.
+
+  8. History rewriting changes ALL commit hashes from the rewritten
+     point forward. This breaks forks, open PRs, and CI references.
+     Plan accordingly and communicate before you push.
+
+  9. For non-destructive annotation (adding context without changing
+     hashes), use git notes instead of rewriting history.
+
+  10. When in doubt, work on a fresh clone in /tmp first. You can
+      always re-clone if the surgery goes wrong.
+
+==============================================================================
+  End of Lesson 22 -- Next: Lesson 23: Submodules and Subtree
+==============================================================================

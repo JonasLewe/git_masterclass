@@ -1,0 +1,725 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 20: .gitattributes and Line Endings
+==============================================================================
+
+  While .gitignore controls which files Git tracks, .gitattributes controls
+  HOW Git handles the files it does track. It is one of the most overlooked
+  configuration files in Git, yet it solves entire categories of problems:
+  line ending wars in cross-platform teams, noisy diffs from binary files,
+  smarter merge behavior for generated files, and more.
+
+  This lesson gives you complete mastery over .gitattributes. You will learn
+  to normalize line endings across Windows, macOS, and Linux, configure
+  per-file merge strategies, control GitHub language statistics, and
+  prepare your repo for Git LFS.
+
+  PRE-REQUISITES:
+    - Lessons 01-19 completed
+    - Understanding of .gitignore (Lesson 05)
+    - Familiarity with merging (Lesson 08)
+
+  Topics covered:
+    1. What is .gitattributes?
+    2. Line ending normalization
+    3. Binary file handling
+    4. Merge strategies per file
+    5. Export and archive control
+    6. Linguist and GitHub display
+    7. Git LFS pointers (preview)
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: What is .gitattributes?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  .gitattributes assigns per-path attributes that tell Git how to handle
+  specific files. Where .gitignore says "do not track this file,"
+  .gitattributes says "track this file, but treat it THIS way."
+
+  COMPARISON:
+
+    .gitignore         .gitattributes
+    ----------         ---------------
+    Controls WHAT       Controls HOW
+    "Ignore *.log"     "Treat *.png as binary"
+    "Skip build/"      "Normalize line endings in *.py"
+    Not versioned*     Committed to the repo
+    Per-user overrides  Shared team configuration
+
+    * .gitignore IS committed, but .git/info/exclude is not
+
+  WHERE .gitattributes LIVES:
+
+    1. Root of repo (.gitattributes)     -- most common
+    2. Any subdirectory                  -- scoped to that dir
+    3. .git/info/attributes              -- local, not committed
+    4. System-wide ($(prefix)/etc/gitattributes)
+
+  Attributes in deeper directories override those in parent directories,
+  just like nested .gitignore files.
+
+  SYNTAX:
+
+    pattern    attribute1 attribute2 ...
+
+  Each line maps a file pattern to one or more attributes. Patterns use
+  the same glob syntax as .gitignore.
+
+  ATTRIBUTE STATES:
+
+    text                Set (enabled)
+    -text               Unset (disabled)
+    text=auto           Set to a specific value
+    !text               Unspecified (reset to default)
+
+  EXAMPLE .gitattributes:
+
+    # Normalize all text files
+    * text=auto
+
+    # Force LF for shell scripts, even on Windows
+    *.sh text eol=lf
+
+    # Force CRLF for Windows batch files, even on Linux
+    *.bat text eol=crlf
+
+    # Mark images as binary
+    *.png binary
+    *.jpg binary
+
+    # Custom merge strategy for lock files
+    package-lock.json merge=ours
+
+  TRY IT NOW:
+  > 1. Check if this repo has a .gitattributes:
+  >      cat .gitattributes 2>/dev/null || echo "No .gitattributes found"
+  > 2. Create a basic one:
+  >      echo '* text=auto' > .gitattributes
+  > 3. View it:
+  >      cat .gitattributes
+  > 4. Check what attributes apply to a file:
+  >      git check-attr --all practice_files/webapp/app.py
+  > 5. Clean up (we will build a proper one later):
+  >      rm .gitattributes
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Line Ending Normalization
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+
+  Windows uses CRLF (\r\n) for line endings. Linux and macOS use LF (\n).
+  When developers on different platforms edit the same file, Git sees every
+  line as changed because the line endings differ. This pollutes diffs,
+  creates merge conflicts over nothing, and drives teams insane.
+
+  HOW LINE ENDINGS LOOK:
+
+    Platform     Line ending    Hex bytes     Name
+    --------     -----------    ---------     ----
+    Linux/macOS  \n             0A            LF (Line Feed)
+    Windows      \r\n           0D 0A         CRLF (Carriage Return + LF)
+    Old Mac      \r             0D            CR (Carriage Return)
+
+  THE SOLUTION: NORMALIZATION
+
+  Git can automatically convert line endings:
+    - On COMMIT: convert to LF (normalized form in the repository)
+    - On CHECKOUT: convert to the platform's native line ending
+
+  This way, the repository always stores LF, but each developer's working
+  copy uses their platform's convention.
+
+    ┌──────────────┐     git add      ┌──────────────┐
+    │ Working Dir  │ ───────────────> │  Repository  │
+    │  (CRLF or LF │   normalize     │  (always LF) │
+    │   per OS)    │   to LF         │              │
+    └──────────────┘                 └──────────────┘
+           ^                                │
+           │          git checkout          │
+           └────────────────────────────────┘
+                    convert to
+                    native EOL
+
+  THE text ATTRIBUTE:
+
+    Attribute          Meaning
+    ---------          -------
+    text               Always normalize (treat as text)
+    -text              Never normalize (leave line endings alone)
+    text=auto          Let Git decide (auto-detect binary vs text)
+    text eol=lf        Normalize, and always check out as LF
+    text eol=crlf      Normalize, and always check out as CRLF
+    unspecified         Falls back to core.autocrlf setting
+
+  THE UNIVERSAL FIX — ONE LINE:
+
+    * text=auto
+
+  This single line in .gitattributes tells Git: "For every file, auto-detect
+  whether it is text or binary. If text, normalize line endings on commit."
+  It is the recommended starting point for every repository.
+
+  core.autocrlf VS .gitattributes:
+
+  You may have seen the Git config setting core.autocrlf. Here is why
+  .gitattributes is better:
+
+    +--------------------+---------------------+-------------------------+
+    |                    | core.autocrlf       | .gitattributes          |
+    +--------------------+---------------------+-------------------------+
+    | Scope              | Per-developer        | Per-repo (committed)    |
+    | Shared?            | No, each dev sets it | Yes, checked into repo  |
+    | Consistency        | Depends on everyone  | Guaranteed for all devs |
+    | Granularity        | All or nothing       | Per-file-pattern        |
+    | Recommended?       | Legacy approach      | YES — use this          |
+    +--------------------+---------------------+-------------------------+
+
+  With .gitattributes, your line ending rules travel with the repository.
+  Every developer, every CI server, every clone gets the same behavior.
+  With core.autocrlf, you are hoping every developer remembered to set it.
+
+  FIXING A REPO WITH MIXED LINE ENDINGS:
+
+  If your repository already has files committed with inconsistent line
+  endings, adding .gitattributes alone does not fix the existing files.
+  You need to renormalize:
+
+    # Step 1: Create or update .gitattributes
+    echo '* text=auto' > .gitattributes
+    git add .gitattributes
+    git commit -m "chore: add .gitattributes for line ending normalization"
+
+    # Step 2: Renormalize all files
+    git add --renormalize .
+    git status                  # Shows files whose line endings changed
+    git commit -m "chore: normalize line endings"
+
+  The --renormalize flag forces Git to re-apply the text conversion rules
+  to every tracked file, even if the file has not been modified. Files
+  that already have correct line endings are left unchanged.
+
+  TRY IT NOW:
+  > 1. Check the line endings of a file:
+  >      file practice_files/webapp/app.py
+  > 2. Check with hex dump (look for 0d 0a = CRLF vs 0a = LF):
+  >      xxd practice_files/webapp/app.py | tail -5
+  > 3. Create a .gitattributes:
+  >      echo '* text=auto' > .gitattributes
+  > 4. Run renormalization:
+  >      git add --renormalize .
+  > 5. Check what changed:
+  >      git status
+  > 6. Clean up:
+  >      git restore --staged . && rm .gitattributes
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Binary File Handling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  By default, Git tries to auto-detect whether a file is text or binary.
+  It usually gets it right, but sometimes it guesses wrong — especially
+  for file formats that look like text but should not be diffed or merged
+  (e.g., PDF, SVG with embedded data, compiled assets).
+
+  THE binary ATTRIBUTE:
+
+    *.png binary
+    *.jpg binary
+    *.gif binary
+    *.pdf binary
+    *.zip binary
+
+  "binary" is a macro attribute. It is shorthand for:
+
+    -diff -merge -text
+
+  This means:
+    -diff    Do not try to show text diffs (just say "Binary files differ")
+    -merge   Do not try to merge (always flag as conflict)
+    -text    Do not normalize line endings
+
+  SUPPRESSING DIFF NOISE:
+
+  Some files are technically text but produce useless diffs. You can
+  suppress diffs without marking them as fully binary:
+
+    # Do not diff minified files (diffs are unreadable anyway)
+    *.min.js -diff
+    *.min.css -diff
+
+    # Do not diff generated migration files
+    migrations/*.sql -diff
+
+  CUSTOM DIFF DRIVERS:
+
+  Git can use external programs to generate diffs for binary files. This
+  is configured in two parts:
+
+  1. In .gitattributes — assign a diff driver:
+       *.png diff=exif
+       *.docx diff=pandoc
+
+  2. In .git/config or ~/.gitconfig — define the driver:
+       [diff "exif"]
+           textconv = exiftool
+       [diff "pandoc"]
+           textconv = pandoc --to=plain
+
+  Now "git diff" on a .png file will show EXIF metadata changes, and
+  "git diff" on a .docx will show the plain text content change.
+
+  TRY IT NOW:
+  > 1. Create a test binary file:
+  >      dd if=/dev/urandom bs=64 count=1 > test.bin 2>/dev/null
+  > 2. Check how Git classifies it:
+  >      git check-attr --all test.bin
+  > 3. Add a .gitattributes marking it binary:
+  >      echo '*.bin binary' > .gitattributes
+  > 4. Check again:
+  >      git check-attr --all test.bin
+  > 5. Clean up:
+  >      rm test.bin .gitattributes
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Merge Strategies per File
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  One of the most powerful features of .gitattributes is controlling how
+  Git merges specific files. This is invaluable for lock files, generated
+  files, and changelogs.
+
+  THE merge ATTRIBUTE:
+
+    Attribute          Behavior on conflict
+    ---------          --------------------
+    merge              Normal three-way merge (default)
+    -merge             Always flag as conflict (binary behavior)
+    merge=ours         On conflict, keep OUR version silently
+    merge=union        Combine both sides (add all unique lines)
+    merge=<driver>     Use a custom merge driver
+
+  PRACTICAL EXAMPLE: LOCK FILES
+
+  Lock files (package-lock.json, yarn.lock, Gemfile.lock) are generated
+  and should not be manually merged. When two branches modify dependencies,
+  the lock file will conflict. The correct resolution is almost always to
+  regenerate it. Use merge=ours to automatically keep your version:
+
+    # .gitattributes
+    package-lock.json merge=ours
+    yarn.lock merge=ours
+
+  After the merge, regenerate the lock file:
+    npm install     # or: yarn install
+
+  IMPORTANT: You must register the "ours" driver first if it is not
+  already configured:
+
+    git config --global merge.ours.driver true
+
+  The "true" command always exits successfully, which means "keep ours."
+
+  PRACTICAL EXAMPLE: CHANGELOGS
+
+  Changelog files often cause conflicts when multiple branches add
+  entries. merge=union tells Git to keep lines from BOTH sides:
+
+    # .gitattributes
+    CHANGELOG.md merge=union
+
+  This works well for append-only files where every line is independent.
+
+  CUSTOM MERGE DRIVERS:
+
+  You can define completely custom merge logic:
+
+    # .gitattributes
+    database.schema merge=schema-merge
+
+    # .git/config
+    [merge "schema-merge"]
+        name = Custom schema merger
+        driver = ./scripts/merge-schema.sh %O %A %B %L %P
+
+  Parameters:
+    %O = ancestor version (merge base)
+    %A = current version (ours)
+    %B = other version (theirs)
+    %L = conflict marker size
+    %P = path of the file
+
+  TRY IT NOW:
+  > 1. Set up the "ours" merge driver:
+  >      git config merge.ours.driver true
+  > 2. Create a .gitattributes with merge=ours for a test file:
+  >      echo 'generated.txt merge=ours' > .gitattributes
+  > 3. On main, create the file:
+  >      echo "version 1 from main" > generated.txt
+  >      git add .gitattributes generated.txt
+  >      git commit -m "add generated.txt with merge=ours"
+  > 4. Create a branch and modify the file:
+  >      git checkout -b test/merge-ours
+  >      echo "version 2 from branch" > generated.txt
+  >      git commit -am "modify generated.txt on branch"
+  > 5. Switch back to main and also modify:
+  >      git checkout main
+  >      echo "version 3 from main" > generated.txt
+  >      git commit -am "modify generated.txt on main"
+  > 6. Merge:
+  >      git merge test/merge-ours
+  >      cat generated.txt
+  >    (Should show "version 3 from main" — ours wins)
+  > 7. Clean up:
+  >      git reset --hard HEAD~2
+  >      git branch -D test/merge-ours
+  >      rm -f .gitattributes generated.txt
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Export and Archive Control
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When you create release archives with "git archive," you probably do not
+  want to include tests, CI configs, editor settings, or documentation
+  source files. .gitattributes gives you precise control.
+
+  export-ignore:
+
+  Files marked with export-ignore are excluded from archives created by
+  "git archive":
+
+    # .gitattributes
+    .gitignore export-ignore
+    .gitattributes export-ignore
+    .editorconfig export-ignore
+    .github/ export-ignore
+    tests/ export-ignore
+    docs/ export-ignore
+    *.test.js export-ignore
+    Makefile export-ignore
+    docker-compose.yml export-ignore
+
+  export-subst:
+
+  Files marked with export-subst get keyword expansion in archives.
+  Git replaces $Format:...$ placeholders with commit information:
+
+    # .gitattributes
+    version.txt export-subst
+
+    # version.txt
+    Version: $Format:%H$
+    Date: $Format:%ci$
+    Tag: $Format:%D$
+
+  When someone downloads a "git archive" of your release, version.txt
+  will contain the actual commit hash, date, and tag — even though the
+  .git directory is not included in the archive.
+
+  CREATING ARCHIVES:
+
+    git archive --format=tar.gz --prefix=myproject-v1.0/ \
+        -o myproject-v1.0.tar.gz HEAD
+
+    git archive --format=zip -o myproject-v1.0.zip HEAD
+
+  TRY IT NOW:
+  > 1. Create a .gitattributes with export rules:
+  >      printf 'tests/ export-ignore\n*.md export-ignore\n' > .gitattributes
+  > 2. Add and commit:
+  >      git add .gitattributes
+  >      git commit -m "add export rules"
+  > 3. Create an archive:
+  >      git archive --format=tar.gz -o /tmp/test-archive.tar.gz HEAD
+  > 4. List archive contents (notice excluded files):
+  >      tar tzf /tmp/test-archive.tar.gz | head -20
+  > 5. Clean up:
+  >      git reset HEAD~1
+  >      rm .gitattributes /tmp/test-archive.tar.gz
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. TUTORIAL: Linguist and GitHub Display
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  GitHub uses the Linguist library to detect file languages, generate
+  language statistics, and decide which files to show in pull request
+  diffs. You can override Linguist's decisions with .gitattributes.
+
+  COMMON linguist ATTRIBUTES:
+
+    Attribute                Effect
+    ---------                ------
+    linguist-vendored        Mark as third-party code (excluded from stats)
+    linguist-generated       Mark as generated (hidden in PR diffs)
+    linguist-documentation   Mark as documentation (excluded from stats)
+    linguist-detectable      Override detectability for stats
+    linguist-language=X      Override detected language
+
+  CONTROLLING LANGUAGE STATISTICS:
+
+  If your repo shows wrong language percentages on GitHub (e.g., 80% CSS
+  because of a large vendored file), fix it:
+
+    # .gitattributes
+    vendor/* linguist-vendored
+    third_party/* linguist-vendored
+    static/css/bootstrap.css linguist-vendored
+
+    # Override detected language
+    *.jsx linguist-language=JavaScript
+
+  HIDING FILES FROM PR DIFFS:
+
+  Generated files (compiled CSS, bundled JS, migration files) clutter
+  pull request reviews. Mark them as generated:
+
+    # .gitattributes
+    dist/* linguist-generated
+    *.min.js linguist-generated
+    *.min.css linguist-generated
+    migrations/*.py linguist-generated
+
+  Files marked linguist-generated are collapsed by default in GitHub
+  pull request diffs. Reviewers can expand them if needed, but they
+  do not obscure the actual changes.
+
+  MARKING DOCUMENTATION:
+
+    docs/* linguist-documentation
+    *.md linguist-documentation
+    examples/* linguist-documentation
+
+  TRY IT NOW:
+  > 1. Create a .gitattributes with linguist rules:
+  >      printf '*.md linguist-documentation\n' > .gitattributes
+  >      printf 'practice_files/* linguist-vendored\n' >> .gitattributes
+  > 2. Check the attributes:
+  >      git check-attr linguist-documentation CLAUDE.md
+  >      git check-attr linguist-vendored practice_files/webapp/app.py
+  > 3. Clean up:
+  >      rm .gitattributes
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  7. TUTORIAL: Git LFS Pointers (Preview)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Large files (videos, datasets, compiled binaries, design assets) do not
+  belong in a regular Git repository. Every clone downloads every version
+  of every file, and large binaries make this painfully slow.
+
+  Git LFS (Large File Storage) solves this by storing large files on a
+  separate server and replacing them with small pointer files in the repo.
+
+  LFS POINTER IN .gitattributes:
+
+    *.psd filter=lfs diff=lfs merge=lfs -text
+    *.mp4 filter=lfs diff=lfs merge=lfs -text
+    *.zip filter=lfs diff=lfs merge=lfs -text
+    assets/models/*.bin filter=lfs diff=lfs merge=lfs -text
+
+  WHAT EACH ATTRIBUTE DOES:
+
+    filter=lfs     Use LFS smudge/clean filters (swap pointer <-> file)
+    diff=lfs       Use LFS diff driver (show pointer changes, not binary)
+    merge=lfs      Use LFS merge driver
+    -text          Do not normalize line endings
+
+  WHAT A POINTER FILE LOOKS LIKE:
+
+    version https://git-lfs.github.com/spec/v1
+    oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
+    size 12345
+
+  The actual file content is stored on the LFS server. When you clone
+  or checkout, the LFS filter replaces the pointer with the real file.
+
+  LIFECYCLE:
+
+    ┌─────────────┐   git add    ┌──────────────┐   git push   ┌───────────┐
+    │ Working Dir │ ──────────> │  Git Repo     │ ──────────> │ LFS Server│
+    │ (real file) │  clean      │ (pointer file)│  lfs push   │ (real file)│
+    └─────────────┘  filter     └──────────────┘             └───────────┘
+           ^                                                       │
+           │              git checkout                             │
+           └───────────────────────────────────────────────────────┘
+                          smudge filter (downloads real file)
+
+  We will cover Git LFS setup, migration, and management in detail
+  in Lesson 21. For now, know that .gitattributes is the mechanism
+  that makes LFS work — without it, LFS does nothing.
+
+  LAZYGIT:
+    Lazygit does not have built-in LFS support, but you can use custom
+    commands (":") to run LFS operations:
+      git lfs track "*.psd"
+      git lfs ls-files
+      git lfs status
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  8. CHALLENGE: Build a .gitattributes for a
+     Multi-Platform Project                                    Difficulty: **
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  SCENARIO:
+  You are setting up .gitattributes for a full-stack web application with
+  the following structure:
+
+    myproject/
+      src/
+        *.py               Python backend
+        *.js               JavaScript frontend
+        *.jsx              React components
+      scripts/
+        deploy.sh          Bash deploy script
+        setup.bat          Windows setup script
+      assets/
+        *.png              Icons and images
+        *.svg              Vector graphics
+        *.psd              Photoshop source files
+      dist/
+        bundle.min.js      Compiled bundle
+        styles.min.css     Compiled styles
+      vendor/
+        jquery.js          Third-party library
+      docs/
+        *.md               Documentation
+      tests/
+        *.test.js          Test files
+      package-lock.json
+      CHANGELOG.md
+
+  GOAL:
+  Create a .gitattributes that handles ALL of the following:
+
+  > 1. Normalize line endings for all text files (* text=auto)
+  > 2. Force LF for shell scripts (*.sh text eol=lf)
+  > 3. Force CRLF for batch files (*.bat text eol=crlf)
+  > 4. Mark images and PSD files as binary
+  > 5. Set up LFS pointers for PSD files
+  > 6. Suppress diffs for minified files (*.min.js, *.min.css)
+  > 7. Mark dist/ as generated for GitHub (linguist-generated)
+  > 8. Mark vendor/ as vendored for GitHub (linguist-vendored)
+  > 9. Use merge=ours for package-lock.json
+  > 10. Use merge=union for CHANGELOG.md
+  > 11. Exclude tests/ and docs/ from archives (export-ignore)
+  > 12. Mark .jsx files as JavaScript for GitHub stats
+
+  VERIFY YOUR WORK:
+  >   git check-attr --all src/app.py
+  >   git check-attr --all scripts/deploy.sh
+  >   git check-attr --all assets/logo.png
+  >   git check-attr --all dist/bundle.min.js
+  >   git check-attr --all package-lock.json
+
+  HINT:
+    Start with the universal text=auto line, then add specific overrides.
+    When two patterns match the same file, the LAST matching pattern wins
+    for each attribute (similar to .gitignore). Each attribute is resolved
+    independently, so one pattern can set "text" while another sets "diff".
+
+  SOLUTION (create this file as .gitattributes in your project root):
+
+    # Universal line ending normalization
+    * text=auto
+
+    # Force specific line endings
+    *.sh text eol=lf
+    *.bat text eol=crlf
+
+    # Binary files
+    *.png binary
+    *.jpg binary
+    *.gif binary
+    *.svg binary
+    *.psd binary
+
+    # LFS (requires git lfs install)
+    *.psd filter=lfs diff=lfs merge=lfs -text
+
+    # Suppress noisy diffs
+    *.min.js -diff
+    *.min.css -diff
+
+    # GitHub / Linguist
+    dist/* linguist-generated
+    vendor/* linguist-vendored
+    *.jsx linguist-language=JavaScript
+
+    # Merge strategies
+    package-lock.json merge=ours
+    CHANGELOG.md merge=union
+
+    # Archive exclusions
+    tests/ export-ignore
+    docs/ export-ignore
+    .gitattributes export-ignore
+    .gitignore export-ignore
+
+  LAZYGIT:
+    After creating .gitattributes, stage it in the Files panel with
+    Space, then commit with 'c'. Use ':' to run git check-attr commands
+    to verify your configuration.
+
+  NEOVIM:
+    Open .gitattributes directly — Vim recognizes the filetype and
+    provides basic syntax highlighting. Use :Git check-attr --all %
+    in Fugitive to check attributes of the current file.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. .gitattributes controls HOW Git handles tracked files — line endings,
+     diffing, merging, archiving, and more. It is committed to the repo,
+     so the entire team shares the same configuration.
+
+  2. "* text=auto" is the single most important line. Add it to every
+     repository to prevent line ending problems across platforms.
+
+  3. .gitattributes is superior to core.autocrlf because it is committed,
+     per-file, and does not rely on each developer configuring their
+     machine correctly.
+
+  4. Use "git add --renormalize ." to fix existing files after adding
+     or changing line ending rules. Simply adding .gitattributes does
+     not retroactively fix files already committed.
+
+  5. The "binary" macro (-diff -merge -text) prevents Git from treating
+     files as text. Use it for images, compiled assets, and any file
+     where text operations make no sense.
+
+  6. merge=ours is invaluable for lock files and generated files that
+     should never be manually merged. Register the driver with
+     "git config merge.ours.driver true".
+
+  7. Linguist attributes (linguist-vendored, linguist-generated,
+     linguist-language) control GitHub's language statistics and PR
+     diff display. Mark generated and vendored files to keep your
+     stats accurate and PRs readable.
+
+  8. export-ignore and export-subst give you precise control over
+     what goes into release archives created with "git archive."
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  FURTHER READING
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  - gitattributes(5) manual page:
+      https://git-scm.com/docs/gitattributes
+
+  - GitHub Linguist documentation:
+      https://github.com/github-linguist/linguist
+
+  - Git LFS specification:
+      https://git-lfs.com/
+
+  - Pro Git Book — Customizing Git:
+      https://git-scm.com/book/en/v2/Customizing-Git-Git-Attributes
+
+  In the next lesson, we tackle large repositories and performance: shallow
+  clones, partial clones, sparse checkout, Git LFS in depth, and
+  strategies for keeping your repo fast as it grows. See you in Lesson 21:
+  Large Repos and Performance!
+
+==============================================================================
+  END OF LESSON 20
+==============================================================================

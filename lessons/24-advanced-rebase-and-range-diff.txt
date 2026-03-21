@@ -1,0 +1,744 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 24: Advanced Rebase and Range-Diff
+==============================================================================
+
+  You already know how to use interactive rebase to clean up commits. But
+  rebase has deeper powers that most developers never discover. The --onto
+  flag lets you transplant commits with surgical precision. The range-diff
+  command lets you verify that a rebase did exactly what you intended. And
+  advanced interactive rebase features like exec, break, label, and
+  --update-refs let you handle complex multi-branch workflows with ease.
+
+  This lesson covers:
+
+    1. git rebase --onto — precision transplanting of commits
+    2. git range-diff — comparing two versions of a patch series
+    3. Advanced interactive rebase techniques (exec, break, label, merge)
+    4. Complex rebase scenarios (stacked PRs, rerere, --keep-base)
+    5. The rebase workflow in practice — team conventions and strategies
+
+  By the end of this final lesson, you will have mastered the most
+  advanced tools in Git's history-rewriting arsenal.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: git rebase --onto — Precision Transplanting
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Standard rebase replays your commits onto a new base. But what if you
+  need more control? What if you branched off the wrong place, or you
+  want to move only SOME commits? That is what --onto is for.
+
+  THE PROBLEM: You branched off a feature branch, not main.
+
+  Imagine this: your colleague created feature-A off main. You then
+  created feature-B off feature-A. Now feature-A has been merged and
+  deleted, and you want feature-B to be based on main instead.
+
+       A --- B --- C  [main]
+              \
+               D --- E  [feature-A]
+                      \
+                       F --- G  [feature-B]
+
+  A standard "git rebase main" on feature-B would replay D, E, F, G
+  onto main — but you only want F and G!
+
+  SYNTAX:
+
+    git rebase --onto <newbase> <oldbase> <branch>
+
+  Translation: "Take <branch>, find all commits after <oldbase>, and
+  replay them onto <newbase>."
+
+  SCENARIO A: Move a branch from one base to another
+
+       BEFORE:
+       A --- B --- C  [main]
+              \
+               D --- E  [feature-A]
+                      \
+                       F --- G  [feature-B]
+
+       COMMAND:
+       git rebase --onto main feature-A feature-B
+
+       Translation: "Take feature-B, find commits after feature-A
+       (that's F and G), replay them onto main."
+
+       AFTER:
+       A --- B --- C  [main]
+              \       \
+               \       F' --- G'  [feature-B]
+                \
+                 D --- E  [feature-A]
+
+  TRY IT NOW:
+  > 1. Set up the scenario:
+  >      git checkout -b onto-feature-A main
+  >      echo "D" > d.txt && git add . && git commit -m "Commit D"
+  >      echo "E" > e.txt && git add . && git commit -m "Commit E"
+  >      git checkout -b onto-feature-B
+  >      echo "F" > f.txt && git add . && git commit -m "Commit F"
+  >      echo "G" > g.txt && git add . && git commit -m "Commit G"
+  > 2. Transplant feature-B onto main:
+  >      git rebase --onto main onto-feature-A onto-feature-B
+  > 3. Verify: git log --oneline
+  >    You should see only F' and G' on top of main.
+  > 4. Cleanup:
+  >      git checkout main
+  >      git branch -D onto-feature-A onto-feature-B
+
+  SCENARIO B: Remove a range of commits from the middle of a branch
+
+  Sometimes you have commits in the middle that you want to remove
+  entirely — maybe experimental code or debug commits.
+
+       BEFORE:
+       A --- B --- C --- D --- E  [feature]
+                   |     |
+               (debug) (debug)
+
+       You want to remove C and D but keep E.
+
+       COMMAND:
+       git rebase --onto B D feature
+
+       Translation: "Take feature, find commits after D (that's E),
+       replay them onto B."
+
+       AFTER:
+       A --- B --- E'  [feature]
+
+  TRY IT NOW:
+  > 1. Set up:
+  >      git checkout -b onto-remove main
+  >      echo "B" > b.txt && git add . && git commit -m "Good commit B"
+  >      KEEP_POINT=$(git rev-parse HEAD)
+  >      echo "C" > c.txt && git add . && git commit -m "Debug commit C"
+  >      echo "D" > d.txt && git add . && git commit -m "Debug commit D"
+  >      SKIP_POINT=$(git rev-parse HEAD)
+  >      echo "E" > e.txt && git add . && git commit -m "Good commit E"
+  > 2. Remove the debug commits:
+  >      git rebase --onto $KEEP_POINT $SKIP_POINT onto-remove
+  > 3. Verify: git log --oneline — C and D are gone!
+  > 4. Cleanup: git checkout main && git branch -D onto-remove
+
+  SCENARIO C: Extract a sub-sequence of commits
+
+  You have a long branch and want to extract only commits 3-5 out of 7
+  and put them on a new base.
+
+       BEFORE:
+       A --- B --- C --- D --- E --- F --- G  [feature]
+                         |     |     |
+                     (want) (want) (want)
+
+       COMMAND:
+       git rebase --onto main B E
+
+       This takes commits C, D, E and replays them onto main.
+       Note: you must checkout or specify the target branch.
+
+       AFTER (on the rebased branch):
+       A --- C' --- D' --- E'  [HEAD]
+
+  VISUAL SUMMARY OF --onto:
+
+    +------------------------------------------------------------------+
+    | git rebase --onto <newbase> <oldbase> <branch>                    |
+    +------------------------------------------------------------------+
+    | <newbase>   Where to put the commits (the new foundation)        |
+    | <oldbase>   The OLD parent — commits AFTER this get moved         |
+    | <branch>    The branch to rebase (defaults to HEAD)              |
+    +------------------------------------------------------------------+
+
+  COMMON SCENARIOS:
+
+    +------------------------------------------------------------------+
+    | Scenario                          | Command                      |
+    +------------------------------------------------------------------+
+    | Move branch to different base     | --onto newBase oldBase branch |
+    | Remove middle commits             | --onto keepPt skipPt branch   |
+    | Feature-A got rebased, fix B      | --onto feature-A@new old B   |
+    +------------------------------------------------------------------+
+
+  LAZYGIT:
+    In lazygit, you can perform --onto operations via the custom command
+    prompt. Press : and type the full git rebase --onto command. There
+    is no dedicated UI for --onto, but lazygit's undo (z) makes
+    experimenting safe.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: git range-diff — Comparing Rebase Results
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  After a rebase or force-push, a natural question arises: "What
+  actually changed?" Regular git diff cannot answer this, because every
+  commit has a new hash. Enter range-diff.
+
+  WHAT RANGE-DIFF DOES:
+
+  range-diff compares two VERSIONS of a patch series. It shows you:
+    - Which commits match between the old and new versions
+    - What changed WITHIN matched commits
+    - Which commits were added or dropped
+
+  Think of it as "diff of diffs."
+
+  SYNTAX:
+
+    Full form:
+      git range-diff <base1>..<rev1> <base2>..<rev2>
+
+    Shorter triple-dot form:
+      git range-diff <rev1>...<rev2>
+
+    The triple-dot form automatically finds the merge-base. This is
+    the form you will use most often.
+
+  READING RANGE-DIFF OUTPUT:
+
+    1:  abc1234 = 1:  def5678 Add authentication
+    2:  111aaaa = 2:  222bbbb Add API endpoints
+    3:  333cccc ! 3:  444dddd Fix validation
+        @@ Commit message
+          Fix validation
+        + for email addresses
+        @@ src/validate.py
+          def validate(input):
+        -     return len(input) > 0
+        +     return re.match(r'^[^@]+@[^@]+$', input)
+    -:  ------- > 4:  555eeee Add unit tests
+
+  Legend:
+    +------+------------------------------------------------------+
+    | Mark | Meaning                                              |
+    +------+------------------------------------------------------+
+    |  =   | Commits are identical (same patch, same message)     |
+    |  !   | Commits match but have differences (shows the diff)  |
+    |  >   | Commit was ADDED in the new version                  |
+    |  <   | Commit was DROPPED from the new version              |
+    +------+------------------------------------------------------+
+
+  PRACTICAL USE CASES:
+
+  Use case 1: "What changed between v1 and v2 of this PR?"
+
+    Before force-pushing a rebased branch, save a reference:
+
+      git tag old-version feature-branch
+      git rebase -i main
+      # ... clean up commits ...
+      git range-diff main..old-version main..feature-branch
+
+  Use case 2: "Did the rebase introduce any unintended changes?"
+
+    Save the pre-rebase state, do the rebase, then compare:
+
+      git branch backup-before-rebase
+      git rebase main
+      git range-diff main..backup-before-rebase main..HEAD
+
+    If all commits show "=" marks, the rebase was clean.
+
+  Use case 3: CI integration for automated range-diff comments
+
+    Many teams add a CI step that runs range-diff on force-pushes
+    and posts the output as a PR comment. This makes code review of
+    rebased branches much easier.
+
+      # In CI script (simplified):
+      git range-diff origin/main..$OLD_SHA origin/main..$NEW_SHA
+
+  TRY IT NOW:
+  > 1. Create a small branch and save a reference:
+  >      git checkout -b rangediff-demo main
+  >      echo "v1" > file.txt && git add . && git commit -m "Add file"
+  >      echo "v2" >> file.txt && git add . && git commit -m "Update file"
+  >      git branch rangediff-backup
+  > 2. Rebase and modify a commit message:
+  >      git rebase -i HEAD~2
+  >      (change "Update file" to "Improve file content", save)
+  > 3. Compare old vs new:
+  >      git range-diff main..rangediff-backup main..rangediff-demo
+  > 4. You should see the first commit marked "=" and the second "!"
+  > 5. Cleanup:
+  >      git checkout main
+  >      git branch -D rangediff-demo rangediff-backup
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Advanced Interactive Rebase Techniques
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Beyond pick, reword, squash, fixup, and drop, interactive rebase has
+  several powerful commands that most developers never use.
+
+  THE EXEC COMMAND — Run a command after each commit:
+
+    git rebase -i --exec "make test" main
+
+    This inserts an "exec make test" line after every pick in the todo
+    list. If the command fails, the rebase pauses so you can fix it.
+
+    Why? BISECTABILITY. If every commit passes the test suite, you can
+    use git bisect reliably. A broken commit in the middle of your
+    branch makes bisecting useless.
+
+    Example todo list with exec:
+
+      pick abc1234 Add authentication
+      exec make test
+      pick def5678 Add API endpoints
+      exec make test
+      pick 111aaaa Fix validation
+      exec make test
+
+    Use --reschedule-failed-exec to retry failed exec commands instead
+    of pausing.
+
+  THE BREAK COMMAND — Pause rebase at a specific point:
+
+    In the todo list, insert a "break" line wherever you want the rebase
+    to pause:
+
+      pick abc1234 Add authentication
+      break
+      pick def5678 Add API endpoints
+
+    Git will stop after applying the first commit. You can inspect the
+    state, run tests, make changes, and then continue:
+
+      git rebase --continue
+
+  LABEL, RESET, AND MERGE — The sequencer commands:
+
+    These are used internally by --rebase-merges but you can use them
+    manually for advanced scenarios:
+
+      label base                  # Mark current HEAD as "base"
+      pick abc1234 Feature A
+      label feature-a             # Mark HEAD as "feature-a"
+      reset base                  # Go back to "base"
+      pick def5678 Feature B
+      merge -C ghi9012 feature-a  # Merge feature-a into current HEAD
+
+    This lets you RECREATE merge commits during a rebase, preserving
+    the branch topology.
+
+  REBASING MERGE COMMITS: --rebase-merges
+
+    Standard rebase linearizes history, losing merge commits. If you
+    want to preserve the branch structure:
+
+      git rebase -i --rebase-merges main
+
+    The todo list will include label, reset, and merge commands that
+    recreate the merge topology on top of the new base.
+
+       BEFORE:
+       A --- B --- M --- H  [feature]
+              \   /
+               C --- D
+
+       git rebase -i --rebase-merges main
+
+       AFTER (topology preserved, new base):
+              B' --- M' --- H'  [feature]
+               \   /
+                C' --- D'
+
+  AUTOSQUASH WITH fixup! AND squash! PREFIXES:
+
+    When you commit with:
+
+      git commit --fixup=<hash>
+
+    Git creates a commit named "fixup! <original message>". Then:
+
+      git rebase -i --autosquash main
+
+    automatically reorders the fixup commit right after its target and
+    marks it as "fixup". Make this the default:
+
+      git config --global rebase.autoSquash true
+
+  --UPDATE-REFS: Automatically update stacked branches during rebase:
+
+    If you have stacked branches (feature-1 -> feature-2 -> feature-3),
+    rebasing the base branch normally leaves the others pointing at
+    old commits. With --update-refs, Git moves all branch pointers:
+
+      git rebase -i --update-refs main
+
+    The todo list shows "update-ref refs/heads/feature-2" entries that
+    automatically adjust branch pointers as the rebase progresses.
+
+    Make this the default:
+
+      git config --global rebase.updateRefs true
+
+  TRY IT NOW:
+  > 1. Test the exec command:
+  >      git checkout -b exec-demo main
+  >      echo "a" > test.txt && git add . && git commit -m "Commit A"
+  >      echo "b" >> test.txt && git add . && git commit -m "Commit B"
+  >      git rebase -i --exec "echo 'Tests pass!'" HEAD~2
+  >      (Just save the todo list as-is and watch exec run)
+  > 2. Test --fixup:
+  >      FIXUP_TARGET=$(git log --oneline -1 HEAD~1 --format="%H")
+  >      echo "fix" >> test.txt && git add .
+  >      git commit --fixup=$FIXUP_TARGET
+  >      git rebase -i --autosquash HEAD~3
+  > 3. Cleanup: git checkout main && git branch -D exec-demo
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: Complex Rebase Scenarios
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  STACKED PRS / DEPENDENT BRANCHES:
+
+  In a stacked PR workflow, you build features incrementally:
+
+       A  [main]
+       |
+       B --- C  [feature-1]   PR #1
+             |
+             D --- E  [feature-2]   PR #2
+                   |
+                   F --- G  [feature-3]   PR #3
+
+  When feature-1 needs changes (e.g., from code review), you amend or
+  rebase it, then must update feature-2 and feature-3.
+
+  WITHOUT --update-refs, you must manually rebase each branch.
+  WITH --update-refs, one rebase updates all of them:
+
+    git checkout feature-3
+    git rebase -i --update-refs main
+
+    The todo list will include:
+
+      pick B' Add feature-1 base
+      pick C' Complete feature-1
+      update-ref refs/heads/feature-1
+      pick D' Add feature-2 base
+      pick E' Complete feature-2
+      update-ref refs/heads/feature-2
+      pick F' Add feature-3 base
+      pick G' Complete feature-3
+
+    After the rebase, ALL three branch pointers are updated.
+
+  --KEEP-BASE: Rebase but keep the same merge-base:
+
+    Sometimes you want to clean up commits on a branch WITHOUT
+    changing the base. The --keep-base flag does this:
+
+      git rebase -i --keep-base main
+
+    This is equivalent to:
+
+      git rebase -i --onto $(git merge-base HEAD main) main
+
+    Use case: You want to squash or reorder commits on your feature
+    branch but keep it forked off the same point on main. This avoids
+    pulling in new main commits that might cause conflicts.
+
+       BEFORE:
+       A --- B --- C  [main]
+              \
+               D --- E --- F  [feature]
+
+       git rebase -i --keep-base main
+       (squash E and F)
+
+       AFTER:
+       A --- B --- C  [main]
+              \
+               D --- EF'  [feature]  (same base point B, but cleaned up)
+
+  USING git rerere WITH REBASES:
+
+    rerere stands for "REuse REcorded REsolution." When you resolve a
+    conflict, rerere remembers the resolution. If the same conflict
+    appears again (common during repeated rebases), Git resolves it
+    automatically.
+
+      git config --global rerere.enabled true
+
+    Workflow:
+
+      1. You rebase, hit a conflict, resolve it manually
+      2. rerere records: "When I see THIS conflict, apply THIS fix"
+      3. Next time you rebase and hit the SAME conflict, it is
+         auto-resolved — no manual intervention needed
+
+    This is invaluable for long-lived branches that get rebased
+    repeatedly onto a changing main.
+
+  WHEN NOT TO REBASE:
+
+    +------------------------------------------------------------------+
+    | Scenario                          | Do NOT rebase because...     |
+    +------------------------------------------------------------------+
+    | Shared/public branches            | Others have the old commits  |
+    | Merge commits you want to keep    | Rebase linearizes by default |
+    | After pushing to a shared remote  | Requires force-push          |
+    | When merge conflict history       | Rerere may not cover all     |
+    |   matters for audit               |   cases                      |
+    +------------------------------------------------------------------+
+
+  TRY IT NOW:
+  > 1. Enable rerere:
+  >      git config rerere.enabled true
+  > 2. Create a conflict scenario:
+  >      git checkout -b rerere-demo main
+  >      echo "original" > shared.txt && git add . && git commit -m "Add shared"
+  >      git checkout -b rerere-branch
+  >      echo "branch version" > shared.txt && git add . && git commit -m "Branch edit"
+  >      git checkout rerere-demo
+  >      echo "main version" > shared.txt && git add . && git commit -m "Main edit"
+  > 3. Rebase and resolve:
+  >      git checkout rerere-branch
+  >      git rebase rerere-demo
+  >      (resolve conflict: edit shared.txt, git add shared.txt, git rebase --continue)
+  > 4. Now reset the branch and redo — rerere auto-resolves!
+  >      git reset --hard ORIG_HEAD
+  >      git rebase rerere-demo
+  >      (the conflict is auto-resolved by rerere — check with git diff!)
+  > 5. Cleanup:
+  >      git checkout main
+  >      git branch -D rerere-demo rerere-branch
+  >      git config --unset rerere.enabled
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: The Rebase Workflow in Practice
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE "REBASE BEFORE MERGE" WORKFLOW:
+
+    This is the most common rebase workflow in professional teams:
+
+    1. Work on your feature branch, making commits freely
+    2. Before merging, rebase onto main to get a linear history
+    3. Clean up commits with interactive rebase
+    4. Merge (or fast-forward) into main
+
+       A --- B --- C  [main]
+              \
+               D --- E --- F  [feature]  (messy WIP commits)
+
+       Step 1: git checkout feature && git rebase -i main
+       (clean up D, E, F into logical commits)
+
+       A --- B --- C  [main]
+                     \
+                      D' --- E'  [feature]  (clean, logical commits)
+
+       Step 2: git checkout main && git merge feature
+       (fast-forward if possible)
+
+       A --- B --- C --- D' --- E'  [main, feature]
+
+  PULL --REBASE AS DEFAULT:
+
+    Instead of creating merge commits every time you pull, rebase your
+    local commits on top of the remote changes:
+
+      git config --global pull.rebase true
+
+    Now "git pull" is equivalent to "git pull --rebase".
+
+    To preserve local merge commits when pulling:
+
+      git config --global pull.rebase merges
+
+    This uses --rebase-merges under the hood.
+
+       BEFORE pull --rebase:
+       A --- B --- C  [origin/main]
+              \
+               D --- E  [main]  (your local commits)
+
+       With pull.rebase = true:
+       A --- B --- C  [origin/main]
+                     \
+                      D' --- E'  [main]  (rebased on top)
+
+       Without (default merge):
+       A --- B --- C  [origin/main]
+              \       \
+               D --- E --- M  [main]  (ugly merge commit)
+
+  REBASE VS MERGE — FINAL COMPREHENSIVE COMPARISON:
+
+    +-------------------+------------------------------+---------------------+
+    | Aspect            | Rebase                       | Merge               |
+    +-------------------+------------------------------+---------------------+
+    | History           | Linear, clean                | Non-linear, true    |
+    | Traceability      | Commits rewritten            | Original preserved  |
+    | Conflicts         | Per-commit (can be repeated) | Once at merge point |
+    | Bisectability     | Excellent (linear)           | Good (with merges)  |
+    | Collaboration     | Risky on shared branches     | Always safe         |
+    | Force push needed | Yes, after rebase            | No                  |
+    | Merge commits     | None                         | Yes (unless ff)     |
+    | Complexity        | Higher (rewrites history)    | Lower (additive)    |
+    +-------------------+------------------------------+---------------------+
+
+  TEAM CONVENTIONS:
+
+    There is no universally "correct" answer. What matters is that
+    your team agrees on a convention and follows it consistently.
+
+    Common conventions:
+
+      1. "Always rebase, never merge"
+         - Linear history, very clean git log
+         - Requires discipline and --force-with-lease
+
+      2. "Rebase locally, merge to main"
+         - Rebase your feature branch onto main before merging
+         - Use merge (or squash-merge) to integrate into main
+         - Most popular convention
+
+      3. "Always merge, never rebase"
+         - Preserves complete history
+         - Best for audit trails and regulated environments
+         - Git log is noisy but accurate
+
+  LAZYGIT:
+    In lazygit, pull with rebase is available via the pull menu.
+    Press p in the Files panel, then select "Pull (rebase)".
+    For --update-refs during rebase, use the custom command prompt
+    (:) since lazygit may not expose this flag in the UI directly.
+
+  NEOVIM:
+    With vim-fugitive, :Git rebase -i main opens the interactive
+    rebase todo list in a buffer. Use standard vim motions (dd, p, ciw)
+    to manipulate the todo list. The git-rebase-todo filetype provides
+    syntax highlighting for rebase commands.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. CHALLENGE: Transplant and Verify                        Difficulty: ****
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  In this challenge, you will use --onto to transplant a branch and
+  range-diff to verify that no unintended changes were introduced.
+
+  SETUP:
+
+    git checkout -b challenge-main main
+    echo "main v1" > app.txt && git add . && git commit -m "Init app"
+    echo "main v2" >> app.txt && git add . && git commit -m "Update app"
+
+    git checkout -b challenge-feature-A
+    echo "feature A" > a.txt && git add . && git commit -m "Add feature A"
+    echo "feature A v2" >> a.txt && git add . && git commit -m "Improve A"
+
+    git checkout -b challenge-feature-B
+    echo "feature B" > b.txt && git add . && git commit -m "Add feature B"
+    echo "feature B v2" >> b.txt && git add . && git commit -m "Polish B"
+    echo "feature B v3" >> b.txt && git add . && git commit -m "Finalize B"
+
+  THE SITUATION:
+
+    challenge-main --- Init --- Update
+                                  \
+                    challenge-feature-A --- Add A --- Improve A
+                                                       \
+                              challenge-feature-B --- Add B --- Polish B --- Finalize B
+
+    feature-A is being abandoned. You need feature-B to be based on
+    challenge-main instead, WITHOUT the feature-A commits.
+
+  TASKS:
+
+    1. Save a reference before transplanting:
+         git branch challenge-backup
+
+    2. Use --onto to transplant feature-B onto challenge-main,
+       removing the feature-A commits:
+         git rebase --onto challenge-main challenge-feature-A challenge-feature-B
+
+    3. Verify with range-diff that your commits (Add B, Polish B,
+       Finalize B) are preserved:
+         git range-diff challenge-feature-A..challenge-backup challenge-main..challenge-feature-B
+
+       You should see three commits, all marked "=" (identical patches).
+
+    4. Verify the branch structure:
+         git log --oneline --graph challenge-feature-B
+       You should see Add B, Polish B, Finalize B on top of
+       challenge-main, with NO feature-A commits.
+
+  EXPECTED RESULT:
+
+    challenge-main --- Init --- Update
+                                  \
+                                   Add B' --- Polish B' --- Finalize B'
+                                   [challenge-feature-B]
+
+    range-diff output:
+      1:  <hash> = 1:  <hash> Add feature B
+      2:  <hash> = 2:  <hash> Polish B
+      3:  <hash> = 3:  <hash> Finalize B
+
+  CLEANUP:
+    git checkout main
+    git branch -D challenge-main challenge-feature-A challenge-feature-B
+    git branch -D challenge-backup
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. git rebase --onto <newbase> <oldbase> <branch> gives you surgical
+     control: move commits between bases, remove ranges of commits,
+     or extract sub-sequences.
+
+  2. git range-diff compares two versions of a patch series. Use it to
+     verify rebases ("= = =" means nothing changed) and review
+     force-pushed branches ("!" marks show what was modified).
+
+  3. The exec command (--exec "make test") ensures every commit in your
+     branch is bisectable — it runs a command after each replayed commit.
+
+  4. --rebase-merges preserves merge topology during a rebase, unlike
+     standard rebase which linearizes everything.
+
+  5. --update-refs is essential for stacked PR workflows. It
+     automatically adjusts all branch pointers in a stack when you
+     rebase the base branch.
+
+  6. --keep-base lets you clean up commits (squash, reorder) without
+     changing where your branch forks off from main.
+
+  7. git rerere (rerere.enabled = true) remembers conflict resolutions.
+     If you repeatedly rebase a branch and hit the same conflict, rerere
+     resolves it automatically.
+
+  8. The "rebase locally, merge to main" convention is the most common
+     professional workflow. Set pull.rebase = true to avoid unnecessary
+     merge commits during pulls.
+
+  9. Know when NOT to rebase: shared branches, public history, and
+     situations where merge commits carry meaningful information.
+
+  10. Always verify important rebases with range-diff. It is your
+      safety net against accidental changes during history rewriting.
+
+==============================================================================
+  END OF LESSON 24
+
+  This is the final lesson of the Git Masterclass. You now have the
+  knowledge to be a true Git Wizard!
+
+  NEXT LESSON: This is the final lesson — you're a Git Wizard now!
+==============================================================================

@@ -1,0 +1,644 @@
+==============================================================================
+  GIT MASTERCLASS - Lesson 21: Large Repos and Performance
+==============================================================================
+
+  As repositories grow -- thousands of files, gigabytes of history, binary
+  assets piling up -- standard Git workflows start to strain. Cloning takes
+  minutes, `git status` lags, and your disk fills with blobs you never open.
+
+  This lesson covers the tools and techniques that make Git scale: Large
+  File Storage for binaries, shallow and partial clones for faster checkouts,
+  sparse-checkout for monorepo sanity, background maintenance for long-term
+  health, and configuration knobs that keep everyday commands fast.
+
+  Topics covered:
+
+    1. Git LFS (Large File Storage)
+    2. Shallow Clones and Partial Clones
+    3. Sparse Checkout
+    4. git maintenance and Housekeeping
+    5. Performance Tips and Tricks
+
+  Prerequisites: Lessons 1-18.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. TUTORIAL: Git LFS (Large File Storage)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+
+  Git stores the full content of every version of every file as a blob.
+  Change one byte in a 200 MB Photoshop file and Git stores another 200 MB
+  blob. After ten edits you have 2 GB of PSD data in .git/objects -- even
+  though you only ever need the latest version.
+
+  Binary files (images, videos, compiled assets, datasets) do not compress
+  or delta well. They bloat the repo for every contributor forever.
+
+  WHAT LFS DOES:
+
+  Git LFS replaces large files with tiny pointer files in the repo. The
+  actual file content is stored on a separate LFS server (GitHub, GitLab,
+  or self-hosted). When you checkout, LFS downloads only the versions you
+  need.
+
+    Normal Git:                          Git LFS:
+
+    .git/objects/                        .git/objects/
+    ├── ab/ce12... (200 MB PSD v1)       ├── ab/ce12... (pointer, 130 bytes)
+    ├── cd/ef34... (200 MB PSD v2)       ├── cd/ef34... (pointer, 130 bytes)
+    └── ef/gh56... (200 MB PSD v3)       └── ef/gh56... (pointer, 130 bytes)
+                                         .git/lfs/objects/
+                                         └── (only the checked-out version)
+                                         LFS Server:
+                                         └── all 3 versions (200 MB each)
+
+  A pointer file looks like this:
+
+    version https://git-lfs.github.com/spec/v1
+    oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32...
+    size 209715200
+
+  INSTALLATION AND SETUP:
+
+    git lfs install              # One-time setup per machine
+
+  TRACKING FILES:
+
+    git lfs track "*.psd"        # Track all PSD files with LFS
+    git lfs track "*.zip"        # Track all ZIP files
+    git lfs track "assets/**"    # Track everything under assets/
+
+  This updates .gitattributes (which MUST be committed):
+
+    *.psd filter=lfs diff=lfs merge=lfs -text
+    *.zip filter=lfs diff=lfs merge=lfs -text
+
+  USEFUL COMMANDS:
+
+    git lfs ls-files             # List all LFS-tracked files in the repo
+    git lfs status               # Show LFS file status (staged, modified)
+    git lfs env                  # Show LFS configuration and endpoint
+
+  MIGRATING EXISTING FILES TO LFS:
+
+  If you already committed large files without LFS, you can rewrite history:
+
+    git lfs migrate import --include="*.zip" --everything
+
+  WARNING: This rewrites history. All commit hashes change. Coordinate
+  with your team and force-push afterward.
+
+  CLONING WITH LFS:
+
+    git lfs clone <url>          # Faster bulk download of LFS files
+    git clone <url>              # Also works (LFS hooks handle it)
+
+  To clone WITHOUT downloading LFS content (CI, quick inspection):
+
+    GIT_LFS_SKIP_SMUDGE=1 git clone <url>
+    git lfs pull                 # Download LFS files later when needed
+
+  WHEN TO USE LFS:
+
+  +----------------------------+------------------------------------------+
+  | Use LFS when...            | Avoid LFS when...                        |
+  +----------------------------+------------------------------------------+
+  | Binary files > 10 MB       | All files are text/code                  |
+  | Frequent binary changes    | Binaries rarely change                   |
+  | Team needs full history    | You can use .gitignore instead           |
+  | Hosting supports LFS       | Self-hosting without LFS server          |
+  +----------------------------+------------------------------------------+
+
+  COSTS AND TRADE-OFFS:
+
+  - GitHub: 1 GB storage + 1 GB bandwidth free, then paid
+  - GitLab: 5 GB free on gitlab.com
+  - Vendor lock-in: LFS data lives on the server, not in the repo
+  - If the LFS server goes down, you cannot checkout LFS files
+  - Consider alternatives: git-annex, DVC (for ML datasets)
+
+  TRY IT NOW:
+  > 1. Set up LFS in a temporary repo:
+  >      mkdir /tmp/lfs-test && cd /tmp/lfs-test && git init
+  >      git lfs install
+  > 2. Track a file type:
+  >      git lfs track "*.bin"
+  >      cat .gitattributes
+  > 3. Create and commit a binary file:
+  >      dd if=/dev/urandom of=test.bin bs=1M count=5
+  >      git add .gitattributes test.bin
+  >      git commit -m "add binary file via LFS"
+  > 4. Verify it is tracked:
+  >      git lfs ls-files
+  > 5. Clean up:
+  >      rm -rf /tmp/lfs-test
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  2. TUTORIAL: Shallow Clones and Partial Clones
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Not every checkout needs every commit. Git offers several ways to clone
+  less data.
+
+  SHALLOW CLONE:
+
+  Downloads only the latest N commits. No deep history.
+
+    git clone --depth 1 <url>              # Only the tip commit
+    git clone --depth 10 <url>             # Last 10 commits
+
+  You get a working tree and can make new commits, but:
+  - git log shows only the cloned commits
+  - Some operations (merge-base, blame) may fail or be incomplete
+
+  DEEPENING A SHALLOW CLONE:
+
+    git fetch --deepen=10                  # Fetch 10 more commits
+    git fetch --unshallow                  # Fetch full history
+
+  PARTIAL CLONE (BLOBLESS):
+
+  Downloads all commits and trees, but not file contents (blobs). Blobs
+  are fetched on demand when you checkout or diff.
+
+    git clone --filter=blob:none <url>
+
+  This is the sweet spot for most contributors: you get full history for
+  log, blame, and merge-base, but only download file content as needed.
+
+  PARTIAL CLONE (TREELESS):
+
+  Downloads only commits. Trees and blobs are fetched on demand.
+
+    git clone --filter=tree:0 <url>
+
+  Even faster initial clone, but more network requests during use.
+
+  COMPARISON TABLE:
+
+  +------------------+----------+-----------+------------+---------------+
+  | Clone Type       | Commits  | Trees     | Blobs      | Best For      |
+  +------------------+----------+-----------+------------+---------------+
+  | Full             | All      | All       | All        | Full dev work |
+  | Shallow (--depth)| Recent   | Matching  | Matching   | CI builds     |
+  | Blobless         | All      | All       | On demand  | Contributors  |
+  | Treeless         | All      | On demand | On demand  | Quick inspect |
+  +------------------+----------+-----------+------------+---------------+
+
+  What downloads when:
+
+    Full clone:       [============================] 100% up front
+    Shallow --depth 1:[==]                            ~2% up front
+    Blobless:         [============]                  ~30% up front
+    Treeless:         [======]                        ~10% up front
+
+  WHEN EACH IS APPROPRIATE:
+
+  - CI/CD pipeline:     --depth 1 (you only need to build the latest code)
+  - Quick code reading: --filter=tree:0 (browse, then fetch as needed)
+  - Daily development:  --filter=blob:none (full history, lazy file content)
+  - Open-source contributor: --filter=blob:none (best balance)
+
+  TRY IT NOW:
+  > 1. Compare clone sizes (use any public repo):
+  >      git clone --depth 1 https://github.com/git/git /tmp/git-shallow
+  >      du -sh /tmp/git-shallow/.git
+  >      git clone --filter=blob:none https://github.com/git/git /tmp/git-blobless
+  >      du -sh /tmp/git-blobless/.git
+  > 2. In the blobless clone, try git log -- full history is available.
+  >    Try git blame README.md -- blobs are fetched on demand.
+  > 3. In the shallow clone, try git log -- only one commit.
+  >    Then: git fetch --deepen=5 && git log
+  > 4. Clean up:
+  >      rm -rf /tmp/git-shallow /tmp/git-blobless
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  3. TUTORIAL: Sparse Checkout
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  THE PROBLEM:
+
+  You work in a monorepo with 10,000 files across dozens of services.
+  Your team only touches one service. Why download and track all 10,000?
+
+    my-monorepo/
+    ├── services/
+    │   ├── auth/           ← You work here
+    │   ├── billing/
+    │   ├── notifications/
+    │   └── search/
+    ├── libs/
+    │   ├── common/         ← You need this too
+    │   ├── database/
+    │   └── messaging/
+    ├── docs/
+    ├── infra/
+    └── scripts/
+
+  Sparse checkout tells Git: "Only populate my working tree with these
+  directories. Ignore everything else."
+
+  SETUP:
+
+    git sparse-checkout init --cone
+
+  The --cone flag enables "cone mode," which is faster and restricts
+  patterns to directory-based includes. Always prefer cone mode.
+
+  SELECTING DIRECTORIES:
+
+    git sparse-checkout set services/auth libs/common
+
+  Now your working tree only contains:
+
+    my-monorepo/
+    ├── services/
+    │   └── auth/           ← Populated
+    ├── libs/
+    │   └── common/         ← Populated
+    └── (root-level files)  ← Always included
+
+  Everything else exists in Git's index but not on disk.
+
+  MANAGING SPARSE CHECKOUT:
+
+    git sparse-checkout list              # Show current patterns
+    git sparse-checkout add docs          # Add a directory
+    git sparse-checkout set services/auth # Replace all patterns
+    git sparse-checkout disable           # Restore full working tree
+
+  CONE MODE VS NON-CONE MODE:
+
+  +-------------------+---------------------------------------------+
+  | Cone mode         | Non-cone mode                               |
+  +-------------------+---------------------------------------------+
+  | Directory-based   | Arbitrary gitignore-style patterns           |
+  | Fast (O(1) check) | Slow (must check every path)                |
+  | Use --cone flag   | Legacy default (no --cone)                  |
+  | Recommended       | Only for unusual patterns                   |
+  +-------------------+---------------------------------------------+
+
+  THE ULTIMATE MONOREPO SETUP:
+
+  Combine partial clone with sparse checkout for maximum efficiency:
+
+    # Clone with no blobs, then sparse-checkout only your service
+    git clone --filter=blob:none <monorepo-url> my-monorepo
+    cd my-monorepo
+    git sparse-checkout init --cone
+    git sparse-checkout set services/auth libs/common
+
+  Result: you download minimal data up front, your working tree contains
+  only the directories you care about, and blobs for other directories
+  are never fetched at all.
+
+  TRY IT NOW:
+  > 1. Create a mock monorepo:
+  >      mkdir -p /tmp/monorepo/{services/{auth,billing,search},libs/{common,db}}
+  >      for d in /tmp/monorepo/services/* /tmp/monorepo/libs/*; do
+  >        echo "code" > "$d/main.py"
+  >      done
+  >      cd /tmp/monorepo && git init && git add -A && git commit -m "init"
+  > 2. Clone it and set up sparse checkout:
+  >      git clone /tmp/monorepo /tmp/mono-sparse
+  >      cd /tmp/mono-sparse
+  >      git sparse-checkout init --cone
+  >      git sparse-checkout set services/auth libs/common
+  > 3. Check what is on disk:
+  >      find . -name "*.py" | sort
+  >      (Only auth and common files should appear)
+  > 4. Add another directory:
+  >      git sparse-checkout add services/billing
+  >      find . -name "*.py" | sort
+  > 5. Clean up:
+  >      rm -rf /tmp/monorepo /tmp/mono-sparse
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4. TUTORIAL: git maintenance and Housekeeping
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  Over time, Git repositories accumulate loose objects, fragmented pack
+  files, and stale data. Maintenance commands keep things fast.
+
+  GIT GC -- GARBAGE COLLECTION:
+
+    git gc                   # Standard cleanup: pack loose objects,
+                             # prune unreachable objects, compress
+
+  What it does:
+  - Packs loose objects into pack files
+  - Removes objects unreachable from any ref (after grace period)
+  - Compresses pack files with delta compression
+  - Updates auxiliary data structures
+
+    git gc --aggressive      # Repack with maximum compression
+
+  WARNING: --aggressive is slow (minutes to hours on large repos) and
+  rarely needed. Git's default gc is efficient enough for daily use.
+  Only use --aggressive when migrating a repo or as a one-time cleanup.
+
+  GIT MAINTENANCE -- SCHEDULED OPTIMIZATION:
+
+    git maintenance start    # Enable background maintenance (cron/systemd)
+
+  This registers the repo for periodic background tasks:
+
+    Hourly:   prefetch (fetch from remotes in the background)
+    Daily:    loose-objects (pack recent loose objects)
+    Daily:    commit-graph (update the commit-graph file)
+    Weekly:   incremental-repack (optimize pack files)
+
+  Once enabled, maintenance runs automatically via cron (Linux/macOS)
+  or Task Scheduler (Windows). You get automatic performance upkeep
+  without ever running git gc by hand.
+
+  MULTI-REPO SETUP:
+
+    git maintenance register         # Add this repo to the maintenance list
+                                     # without overwriting the schedule
+
+  If you work across many repos, run "git maintenance register" in each
+  one. All registered repos share the same background schedule. Use
+  "git maintenance unregister" to remove a repo from the list.
+
+  RUNNING TASKS MANUALLY:
+
+    git maintenance run --task=gc             # Garbage collection
+    git maintenance run --task=commit-graph   # Write/update commit-graph
+    git maintenance run --task=prefetch       # Background fetch
+    git maintenance run --task=loose-objects  # Pack loose objects
+    git maintenance run --task=incremental-repack  # Optimize packs
+
+  THE COMMIT GRAPH:
+
+  The commit-graph file is a pre-computed data structure that caches
+  commit metadata (parents, generation numbers, tree OIDs). It makes
+  operations that walk commit history dramatically faster:
+
+  - git log --graph (topology sorting)
+  - git merge-base (finding common ancestors)
+  - git branch --contains (reachability queries)
+
+    git commit-graph write --reachable       # Generate commit-graph
+
+  Without commit-graph, these operations walk the object database.
+  With it, they read a compact binary file. On repos with 100K+ commits,
+  this can turn seconds into milliseconds.
+
+  MULTI-PACK INDEX:
+
+  When you have many pack files, Git must search each one. The multi-pack
+  index (MIDX) provides a single lookup table across all packs:
+
+    git multi-pack-index write               # Generate MIDX
+
+  UNDERSTANDING REPO SIZE:
+
+    git count-objects -v
+
+  Key output fields:
+    count:         Number of loose objects
+    size:          Size of loose objects (KB)
+    in-pack:       Number of packed objects
+    size-pack:     Size of pack files (KB)
+    prune-packable: Loose objects that could be pruned
+
+  REPACK -- OPTIMIZING PACK FILES:
+
+    git repack -a -d         # Repack all objects into a single pack,
+                             # delete old packs
+    git repack -a -d --depth=50 --window=250
+                             # More aggressive compression settings
+
+  TRY IT NOW:
+  > 1. Check your repo's object stats:
+  >      git count-objects -v
+  > 2. Run garbage collection:
+  >      git gc
+  >      git count-objects -v    # Compare: fewer loose objects
+  > 3. Generate a commit-graph:
+  >      git commit-graph write --reachable
+  >      ls .git/objects/info/commit-graph
+  > 4. Enable scheduled maintenance:
+  >      git maintenance start
+  >      git maintenance unregister   # Undo if you do not want it
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  5. TUTORIAL: Performance Tips and Tricks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  When `git status` takes more than a second, or `git log` feels sluggish,
+  these settings help.
+
+  CORE.UNTRACKEDCACHE:
+
+  Caches the list of untracked files so `git status` does not need to
+  rescan the entire working tree every time.
+
+    git config core.untrackedCache true
+
+  CORE.FSMONITOR:
+
+  Uses a file-system monitor (watchman or the built-in fsmonitor--daemon)
+  to detect changes instead of scanning the full tree.
+
+    git config core.fsmonitor true           # Built-in (Git 2.37+)
+
+  On large repos, this can reduce `git status` from seconds to < 100 ms.
+
+  FEATURE.MANYFILES:
+
+  A meta-setting that enables multiple optimizations at once:
+
+    git config feature.manyFiles true
+
+  This turns on: core.untrackedCache, core.fsmonitor, and
+  index.skipHash. Designed for repos with tens of thousands of files.
+
+  INDEX VERSION 4:
+
+  Index version 4 uses path compression, reducing index size by 30-50%
+  on repos with deep directory structures.
+
+    git update-index --index-version 4
+
+  COMMIT-GRAPH (from Section 4):
+
+    git commit-graph write --reachable
+
+  Write this periodically or enable it via `git maintenance start`.
+
+  SCALAR -- MICROSOFT'S TOOL FOR HUGE REPOS:
+
+  Scalar (now bundled with Git 2.38+) is Microsoft's solution for
+  enormous repositories like the Windows OS repo (3.5M files).
+
+    scalar clone <url>       # Clone with all optimizations enabled
+
+  What scalar clone does automatically:
+  - Partial clone (--filter=blob:none)
+  - Sparse checkout
+  - Commit-graph
+  - Background maintenance
+  - File-system monitor
+  - Multi-pack index
+
+    scalar register           # Enable optimizations on existing repo
+    scalar list               # Show registered repos
+    scalar unregister         # Remove a repo from scalar management
+
+  LAZYGIT TIP:
+
+  If you work in a large repo and lazygit feels slow, add to your
+  lazygit config (~/.config/lazygit/config.yml):
+
+    git:
+      autoFetch: false          # Disable automatic fetching
+      autoRefresh: false        # Disable auto-refresh on focus
+
+  Then fetch manually with f in the Status panel when you need it.
+
+  NEOVIM TIP:
+
+  For large repos, gitsigns.nvim can slow down if it runs git-diff on
+  every buffer. Increase the debounce or disable for large files:
+
+    require('gitsigns').setup({
+      max_file_length = 10000,    -- Disable for files > 10K lines
+      update_debounce = 200,      -- Wait 200ms before updating signs
+    })
+
+  QUICK REFERENCE -- PERFORMANCE SETTINGS:
+
+  +----------------------------------+------------------------------------+
+  | Setting                          | Effect                             |
+  +----------------------------------+------------------------------------+
+  | core.untrackedCache = true       | Faster untracked file detection    |
+  | core.fsmonitor = true            | OS-level file change monitoring    |
+  | feature.manyFiles = true         | Enables multiple optimizations     |
+  | index.version = 4                | Smaller index with path compress.  |
+  | commit-graph                     | Faster log, merge-base, reachabil. |
+  | gc / maintenance                 | Keeps pack files optimized         |
+  | scalar register                  | All of the above, automated        |
+  +----------------------------------+------------------------------------+
+
+  TRY IT NOW:
+  > 1. Measure current git status speed:
+  >      time git status
+  > 2. Enable the untracked cache and fsmonitor:
+  >      git config core.untrackedCache true
+  >      git config core.fsmonitor true
+  > 3. Measure again (second run will be faster):
+  >      time git status
+  >      time git status
+  > 4. Check your index version:
+  >      git update-index --index-version 4
+  > 5. If Git 2.38+, try scalar:
+  >      scalar register
+  >      scalar list
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  6. CHALLENGE: Monorepo Workflow with Sparse Checkout    Difficulty: ***
+     and Partial Clone
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  You are joining a large monorepo team. Set up an efficient local
+  development environment using partial clone and sparse checkout.
+
+  SETUP -- Create a mock monorepo to work with:
+
+    mkdir -p /tmp/challenge-mono/{services/{api,web,worker,admin},libs/{auth,db,utils},docs,infra/{terraform,k8s},scripts}
+    cd /tmp/challenge-mono && git init
+    for svc in api web worker admin; do
+      echo "# $svc service" > services/$svc/README.md
+      echo "print('$svc')" > services/$svc/app.py
+      echo "test_$svc = True" > services/$svc/test_app.py
+    done
+    for lib in auth db utils; do
+      echo "# $lib library" > libs/$lib/README.md
+      echo "def ${lib}_func(): pass" > libs/$lib/lib.py
+    done
+    echo "# docs" > docs/guide.md
+    echo "# infra" > infra/terraform/main.tf
+    echo "# scripts" > scripts/deploy.sh
+    git add -A && git commit -m "init monorepo"
+
+  TASKS:
+
+  1. Clone the monorepo with --filter=blob:none into /tmp/mono-work.
+
+  2. Set up sparse checkout in cone mode. You are on the "api" team,
+     so you need: services/api and libs/auth.
+
+  3. Verify: only services/api/ and libs/auth/ are on disk (plus root
+     files). Run: find . -name "*.py" | sort
+
+  4. A bug requires you to temporarily check the worker service code.
+     Add services/worker to your sparse checkout, inspect the code,
+     then remove it again.
+
+  5. Run git log -- confirm full history is available despite partial
+     clone and sparse checkout.
+
+  6. Run git count-objects -v and note the size. Compare it to a full
+     clone of the same repo.
+
+  7. Enable performance optimizations:
+     - core.fsmonitor
+     - core.untrackedCache
+     - commit-graph
+
+  EXPECTED RESULT:
+  - Working tree contains only the directories you need
+  - Full commit history is available
+  - Repo size is smaller than a full clone
+  - Performance settings are active
+
+  CLEAN UP:
+    rm -rf /tmp/challenge-mono /tmp/mono-work
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  KEY TAKEAWAYS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  1. Git LFS moves large binary files out of the repo and onto a
+     dedicated server. Track binaries early -- migrating later rewrites
+     history. Be aware of hosting costs and vendor lock-in.
+
+  2. Shallow clones (--depth) are ideal for CI where you only need the
+     latest code. Partial clones (--filter=blob:none) are the best
+     default for contributors -- full history, lazy blob downloads.
+
+  3. Sparse checkout lets you work in a subset of a monorepo. Combine
+     it with partial clone for the fastest possible setup: minimal data
+     on disk, full history in the graph.
+
+  4. git maintenance start enables background housekeeping: prefetch,
+     loose-object packing, incremental repack. Set it and forget it.
+     The commit-graph alone can transform log and merge-base speed.
+
+  5. For repos with thousands of files, enable feature.manyFiles or
+     individually set core.fsmonitor and core.untrackedCache. These
+     settings can cut git status time from seconds to milliseconds.
+
+  6. scalar (bundled with Git 2.38+) wraps all of these optimizations
+     into a single command. If you work with very large repos, scalar
+     clone and scalar register are the fastest path to a productive
+     setup.
+
+  7. Know the trade-offs. Shallow clones lose history. LFS adds a
+     server dependency. Sparse checkout hides files from your editor.
+     Pick the combination that fits your workflow, not the one with the
+     most features.
+
+==============================================================================
+  End of Lesson 21 -- Next: Lesson 22: History Surgery
+==============================================================================

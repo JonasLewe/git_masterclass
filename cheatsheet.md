@@ -231,6 +231,77 @@ git config --global alias.who "shortlog -sn --all"
 | `git push` | `P` | `:Git push` |
 | `git pull` | `p` | `:Git pull` |
 
+## .gitattributes Patterns
+
+```gitattributes
+* text=auto                    # Normalize line endings for all text files
+*.sh text eol=lf               # Force LF for shell scripts
+*.bat text eol=crlf            # Force CRLF for batch files
+*.png binary                   # Treat as binary (no diff/merge/text)
+*.pdf -diff                    # Suppress diff output
+*.lock merge=ours              # Always keep ours during merge
+docs/* export-ignore           # Exclude from git archive
+*.generated linguist-generated # Hide from GitHub stats/PR diffs
+```
+
+## Git LFS
+
+| Command | Description |
+|---------|-------------|
+| `git lfs install` | Initialize LFS for the repo |
+| `git lfs track "*.psd"` | Track file pattern with LFS |
+| `git lfs ls-files` | List tracked LFS files |
+| `git lfs status` | Show LFS file status |
+| `git lfs migrate import --include="*.zip"` | Migrate existing files to LFS |
+| `GIT_LFS_SKIP_SMUDGE=1 git clone <url>` | Clone without downloading LFS files |
+
+## Large Repos & Performance
+
+| Command | Description |
+|---------|-------------|
+| `git clone --depth 1 <url>` | Shallow clone (latest only) |
+| `git clone --filter=blob:none <url>` | Partial clone (blobless) |
+| `git sparse-checkout init --cone` | Enable sparse checkout |
+| `git sparse-checkout set <dir>` | Check out only specific directories |
+| `git maintenance start` | Enable background maintenance |
+| `git gc` | Run garbage collection |
+| `git commit-graph write --reachable` | Build commit graph for faster log |
+| `git count-objects -vH` | Show repo size (human-readable) |
+
+## History Surgery
+
+| Command | Description |
+|---------|-------------|
+| `git filter-repo --invert-paths --path <file>` | Remove file from all history |
+| `git filter-repo --strip-blobs-bigger-than 10M` | Remove large blobs from history |
+| `git filter-repo --subdirectory-filter <dir>` | Extract subdirectory as new repo |
+| `git filter-repo --mailmap mailmap.txt` | Rewrite author information |
+| `bfg --delete-files <file>` | BFG: remove files by name |
+| `bfg --replace-text passwords.txt` | BFG: replace sensitive strings |
+
+## Submodules & Subtree
+
+| Command | Description |
+|---------|-------------|
+| `git submodule add <url> <path>` | Add a submodule |
+| `git submodule update --init --recursive` | Initialize and update all submodules |
+| `git submodule update --remote` | Update submodules to latest remote |
+| `git clone --recurse-submodules <url>` | Clone with submodules |
+| `git subtree add --prefix=<dir> <url> <branch> --squash` | Add subtree |
+| `git subtree pull --prefix=<dir> <url> <branch> --squash` | Update subtree |
+
+## Advanced Rebase
+
+| Command | Description |
+|---------|-------------|
+| `git rebase --onto <new> <old> <branch>` | Transplant commits to new base |
+| `git rebase -i --exec "make test"` | Run command after each rebased commit |
+| `git rebase -i --autosquash` | Auto-arrange fixup!/squash! commits |
+| `git rebase -i --rebase-merges` | Preserve merge commits during rebase |
+| `git rebase -i --update-refs` | Update stacked branch pointers |
+| `git commit --fixup=<hash>` | Create auto-fixup commit |
+| `git range-diff <r1>...<r2>` | Compare two versions of a branch |
+
 ## Emergency Commands
 
 ```bash
