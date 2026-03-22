@@ -31,62 +31,62 @@ commit-by-commit across the history of this repo.
 
 ### Module 1: Understanding Git (start here)
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 01 | [How Git Thinks](lessons/01-how-git-thinks.txt) | Git internals, .git/ directory, content-addressable storage |
-| 02 | [The Three Areas](lessons/02-the-three-areas.txt) | Working directory, staging area, repository |
-| 03 | [Commits, Refs, and HEAD](lessons/03-commits-refs-head.txt) | Commit anatomy, branches as pointers, detached HEAD |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 01 | [How Git Thinks](lessons/01-how-git-thinks.txt) | Beginner | Git internals, .git/ directory, content-addressable storage |
+| 02 | [The Three Areas](lessons/02-the-three-areas.txt) | Beginner | Working directory, staging area, repository |
+| 03 | [Commits, Refs, and HEAD](lessons/03-commits-refs-head.txt) | Beginner | Commit anatomy, branches as pointers, detached HEAD |
 
 ### Module 2: Daily Workflow
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 04 | [Add & Commit Mastery](lessons/04-add-commit-mastery.txt) | Patch staging, commit messages, interactive add |
-| 05 | [.gitignore and Tracking](lessons/05-gitignore-and-tracking.txt) | Ignore patterns, untracking files, .gitkeep |
-| 06 | [Diff in Depth](lessons/06-diff-in-depth.txt) | All forms of git diff, reading patches |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 04 | [Add & Commit Mastery](lessons/04-add-commit-mastery.txt) | Beginner | Patch staging, commit messages, interactive add |
+| 05 | [.gitignore and Tracking](lessons/05-gitignore-and-tracking.txt) | Beginner | Ignore patterns, untracking files, .gitkeep, git clean |
+| 06 | [Diff in Depth](lessons/06-diff-in-depth.txt) | Intermediate | All forms of git diff, reading patches |
 
 ### Module 3: Branching & Merging
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 07 | [Branching Fundamentals](lessons/07-branching-fundamentals.txt) | Branch operations, switching, visualization |
-| 08 | [Merging Strategies](lessons/08-merging-strategies.txt) | Fast-forward, 3-way merge, --no-ff |
-| 09 | [Merge Conflicts](lessons/09-merge-conflicts.txt) | Conflict resolution, mergetool, abort |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 07 | [Branching Fundamentals](lessons/07-branching-fundamentals.txt) | Intermediate | Branch operations, switching, visualization |
+| 08 | [Merging Strategies](lessons/08-merging-strategies.txt) | Intermediate | Fast-forward, 3-way merge, squash merge, --no-ff |
+| 09 | [Merge Conflicts](lessons/09-merge-conflicts.txt) | Intermediate | Conflict resolution, mergetool, zdiff3, abort |
 
 ### Module 4: Reading History
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 10 | [Git Log Power User](lessons/10-log-power-user.txt) | Filtering, formatting, searching history |
-| 11 | [Blame & Bisect](lessons/11-blame-and-bisect.txt) | Finding who changed what, binary search for bugs |
-| 12 | [Stash & Worktrees](lessons/12-stash-and-worktrees.txt) | Saving work temporarily, multiple working directories |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 10 | [Git Log Power User](lessons/10-log-power-user.txt) | Intermediate | Filtering, formatting, searching history |
+| 11 | [Blame & Bisect](lessons/11-blame-and-bisect.txt) | Intermediate | Finding who changed what, --ignore-rev, binary search for bugs |
+| 12 | [Stash & Worktrees](lessons/12-stash-and-worktrees.txt) | Intermediate | Saving work temporarily, --staged, multiple working directories |
 
 ### Module 5: Rewriting History
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 13 | [Amend, Revert, and Reset](lessons/13-amend-revert-reset.txt) | Undoing commits safely and dangerously |
-| 14 | [Interactive Rebase](lessons/14-interactive-rebase.txt) | Squash, reword, reorder, drop commits |
-| 15 | [Cherry-Pick & Reflog](lessons/15-cherry-pick-reflog.txt) | Selective commits, recovery, the safety net |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 13 | [Amend, Revert, and Reset](lessons/13-amend-revert-reset.txt) | Advanced | Undoing commits safely and dangerously |
+| 14 | [Interactive Rebase](lessons/14-interactive-rebase.txt) | Advanced | Squash, reword, reorder, drop, exec, break |
+| 15 | [Cherry-Pick & Reflog](lessons/15-cherry-pick-reflog.txt) | Advanced | Selective commits, ORIG_HEAD, recovery, the safety net |
 
-### Module 6: Collaboration & Advanced
+### Module 6: Collaboration & Tools
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 16 | [Remotes, Fetch, Push](lessons/16-remotes-fetch-push.txt) | Remote operations, tracking branches |
-| 17 | [Collaboration Workflows](lessons/17-collaboration-workflows.txt) | GitHub Flow, Gitflow, trunk-based, PRs |
-| 18 | [Tooling & Integration](lessons/18-tooling-and-integration.txt) | lazygit, fugitive, delta, hooks, signing |
-| 19 | [lazygit Deep Dive](lessons/19-lazygit-deep-dive.txt) | Custom patches, bisect, worktrees, undo/redo, config |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 16 | [Remotes, Fetch, Push](lessons/16-remotes-fetch-push.txt) | Intermediate | Remote operations, tracking branches |
+| 17 | [Collaboration Workflows](lessons/17-collaboration-workflows.txt) | Advanced | GitHub Flow, Gitflow, trunk-based, PRs, gh CLI |
+| 18 | [Tooling & Integration](lessons/18-tooling-and-integration.txt) | Intermediate | lazygit, fugitive, delta, hooks, signing |
+| 19 | [lazygit Deep Dive](lessons/19-lazygit-deep-dive.txt) | Intermediate | Custom patches, bisect, worktrees, undo/redo, config |
 
 ### Module 7: Mastery
 
-| # | Lesson | What You'll Learn |
-|---|--------|-------------------|
-| 20 | [.gitattributes and Line Endings](lessons/20-gitattributes-and-line-endings.txt) | File attributes, line ending normalization, merge strategies per file |
-| 21 | [Large Repos and Performance](lessons/21-large-repos-and-performance.txt) | Git LFS, sparse checkout, partial clone, git maintenance |
-| 22 | [History Surgery](lessons/22-history-surgery.txt) | git filter-repo, removing secrets, BFG Cleaner |
-| 23 | [Submodules and Subtree](lessons/23-submodules-and-subtree.txt) | Multi-repo strategies, submodules vs subtree |
-| 24 | [Advanced Rebase and Range-Diff](lessons/24-advanced-rebase-and-range-diff.txt) | --onto, range-diff, stacked PRs, advanced interactive rebase |
+| # | Lesson | Level | What You'll Learn |
+|---|--------|-------|-------------------|
+| 20 | [.gitattributes and Line Endings](lessons/20-gitattributes-and-line-endings.txt) | Advanced | File attributes, line ending normalization, merge strategies per file |
+| 21 | [Large Repos and Performance](lessons/21-large-repos-and-performance.txt) | Advanced | Git LFS, sparse checkout, partial clone, git maintenance |
+| 22 | [History Surgery](lessons/22-history-surgery.txt) | Expert | git filter-repo, removing secrets, BFG Cleaner |
+| 23 | [Submodules and Subtree](lessons/23-submodules-and-subtree.txt) | Advanced | Multi-repo strategies, submodules vs subtree |
+| 24 | [Advanced Rebase and Range-Diff](lessons/24-advanced-rebase-and-range-diff.txt) | Expert | --onto, range-diff, stacked PRs, --update-refs |
 
 ## Repository Structure
 

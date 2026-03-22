@@ -234,6 +234,16 @@
          git status
          ls __pycache__/    # Still exists on disk
 
+  REMOVING UNTRACKED FILES WITH GIT CLEAN:
+
+    git clean -n               Dry run: show what WOULD be deleted
+    git clean -f               Delete untracked files
+    git clean -fd              Delete untracked files AND directories
+    git clean -fdx             Also delete ignored files (build artifacts, etc.)
+
+    Always run with -n (dry run) first! git clean is irreversible —
+    deleted files are gone forever (they were never committed).
+
   THE NUCLEAR OPTION (remove all ignored files from tracking):
   If many tracked files should be ignored, you can rebuild the index:
 

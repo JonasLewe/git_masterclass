@@ -46,6 +46,11 @@
       only the staged changes -- useful for testing what you are about
       to commit in isolation.
 
+    git stash push --staged                               (Git 2.35+)
+      Stash ONLY the staged changes, leaving unstaged changes in the
+      working directory. The inverse of --keep-index: here the stash
+      contains only what you staged, and the working dir keeps the rest.
+
     git stash -p
       Interactive: choose which hunks to stash, like "git add -p"
       but for stashing. Select specific changes to set aside.

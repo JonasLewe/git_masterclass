@@ -12,8 +12,32 @@
 #
 set -euo pipefail
 
+# --- Safety guard ---
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  echo "Usage: bash scripts/build_repo.sh [--force]"
+  echo ""
+  echo "Rebuilds the entire git_masterclass repository history from scratch."
+  echo "WARNING: This destroys ALL existing commits, branches, and tags."
+  echo ""
+  echo "Options:"
+  echo "  --force    Skip confirmation prompt"
+  echo "  --help     Show this help message"
+  exit 0
+fi
+
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
+
+if [[ "${1:-}" != "--force" ]]; then
+  echo "⚠  WARNING: This will destroy all existing Git history in:"
+  echo "   $REPO_ROOT"
+  echo ""
+  read -p "Are you sure? Type 'yes' to continue: " confirm
+  if [[ "$confirm" != "yes" ]]; then
+    echo "Aborted."
+    exit 1
+  fi
+fi
 
 # Helper: commit with a specific date offset (days from epoch base)
 DAY=0

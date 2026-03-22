@@ -226,12 +226,26 @@
   Did a rebase go wrong? Did you --hard reset too far? The reflog has
   your back.
 
+  QUICK RECOVERY WITH ORIG_HEAD:
+
+    After a reset, merge, or rebase, Git saves the previous HEAD as
+    ORIG_HEAD. This is often faster than consulting the reflog:
+
+      git reset --hard ORIG_HEAD
+
+    This works immediately after the operation. For older recovery,
+    use the reflog (see below).
+
   SCENARIO 1: Bad hard reset
 
     You ran: git reset --hard HEAD~5
     and immediately regret it.
 
-    Recovery:
+    Recovery (quick):
+      git reset --hard ORIG_HEAD
+      # Works if this was your most recent operation
+
+    Recovery (via reflog):
       git reflog
       # Find the entry BEFORE the reset, e.g., HEAD@{1}
       git reset --hard HEAD@{1}
@@ -243,6 +257,8 @@
     wrong, commits are mangled.
 
     Recovery:
+      git reset --hard ORIG_HEAD
+      # Or via reflog:
       git reflog
       # Find the entry where HEAD was BEFORE the rebase started,
       # usually labeled "rebase (start)" or the checkout before it

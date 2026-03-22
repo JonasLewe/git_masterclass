@@ -226,14 +226,20 @@ L03 → L04 Preview ist falsch. Alle "NEXT: Lesson X" Verweise sollten systemati
 30. [ ] Makefile: `docker-compose` → `docker compose`
 
 ### Phase 5: Nice-to-Have Verbesserungen
-31. [ ] `git stash push --staged` in L12
-32. [ ] `git rebase --exec` und `break` in L14
-33. [ ] `ORIG_HEAD` Recovery in L15
-34. [ ] `git clean` in L05
-35. [ ] Difficulty-Labels pro Lektion
-36. [ ] L19 aufteilen (Core + Advanced)
-37. [ ] `build_repo.sh` Safety-Guard (--help, confirmation prompt)
-38. [ ] Nice-to-have Konzepte aus Teil 3 einarbeiten
+31. [x] `git stash push --staged` (Git 2.35+) in L12 hinzugefügt ✓
+32. [x] `git rebase --exec` und `break` in L14 als neue Subsektionen ✓
+33. [x] `ORIG_HEAD` Quick Recovery in L15 + in Scenario 1+2 integriert ✓
+34. [x] `git clean` (-n, -f, -fd, -fdx) in L05 hinzugefügt ✓
+35. [x] Difficulty-Labels (Beginner/Intermediate/Advanced/Expert) in README-Tabelle ✓
+36. ~~L19 aufteilen~~ — übersprungen (Aufwand/Nutzen)
+37. [x] `build_repo.sh` Safety-Guard: --help, --force, Confirmation-Prompt ✓
+38. ~~Nice-to-have Konzepte~~ — wichtigste bereits in Phase 3 abgedeckt
+
+### Verbleibende Minor Items (optional, niedrige Priorität)
+27. [ ] Cheatsheet um neue Konzepte erweitern (exec, break, --staged, git clean, etc.)
+28. [ ] `.env.example` erstellen
+29. [ ] `models.py`: `datetime.utcnow()` → `datetime.now(datetime.UTC)`
+30. [ ] Makefile: `docker-compose` → `docker compose`
 
 ---
 

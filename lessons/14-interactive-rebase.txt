@@ -160,6 +160,30 @@
     The commit and all its changes are removed from history.
     You can also just delete the line entirely — same effect.
 
+  ............................................................................
+  EXEC (x) — Run a command after a commit                       (Git 2.6+)
+  ............................................................................
+
+    pick abc1234 Add user authentication
+    exec make test
+
+    Git pauses after replaying the commit and runs the command. If it
+    fails (non-zero exit), the rebase stops so you can fix the issue.
+    Great for verifying each commit compiles or passes tests.
+    Shortcut: git rebase -i --exec "make test" HEAD~5
+
+  ............................................................................
+  BREAK (b) — Pause the rebase at this point                   (Git 2.20+)
+  ............................................................................
+
+    pick abc1234 Add user authentication
+    break
+    pick def5678 Fix typo in auth module
+
+    Git stops between the two commits and drops you to the shell.
+    Run "git rebase --continue" when ready. Useful for manual
+    inspection or ad-hoc edits mid-rebase without using "edit".
+
   VISUAL SUMMARY:
 
     BEFORE (5 messy commits):
