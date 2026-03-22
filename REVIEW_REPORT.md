@@ -235,11 +235,13 @@ L03 → L04 Preview ist falsch. Alle "NEXT: Lesson X" Verweise sollten systemati
 37. [x] `build_repo.sh` Safety-Guard: --help, --force, Confirmation-Prompt ✓
 38. ~~Nice-to-have Konzepte~~ — wichtigste bereits in Phase 3 abgedeckt
 
-### Verbleibende Minor Items (optional, niedrige Priorität)
-27. [ ] Cheatsheet um neue Konzepte erweitern (exec, break, --staged, git clean, etc.)
-28. [ ] `.env.example` erstellen
-29. [ ] `models.py`: `datetime.utcnow()` → `datetime.now(datetime.UTC)`
-30. [ ] Makefile: `docker-compose` → `docker compose`
+### Verbleibende Minor Items — ERLEDIGT
+27. [x] Cheatsheet erweitert: zdiff3, --ignore-rev, --staged, --keep-index, exec, ORIG_HEAD, git clean ✓
+28. [x] `.env.example` erstellt ✓
+29. [x] `models.py`: `datetime.utcnow()` → `datetime.now(timezone.utc)` ✓
+30. [x] Makefile: `docker-compose` → `docker compose` ✓
+
+**ALLE 38 ITEMS ABGESCHLOSSEN.**
 
 ---
 

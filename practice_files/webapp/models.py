@@ -1,6 +1,6 @@
 """Database models for TaskFlow."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 class Task:
@@ -15,8 +15,8 @@ class Task:
         self.priority = priority
         self.completed = False
         self.tags = []
-        self.created_at = datetime.utcnow()
-        self.updated_at = datetime.utcnow()
+        self.created_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(timezone.utc)
 
     def to_dict(self):
         """Convert task to dictionary representation."""
@@ -34,21 +34,21 @@ class Task:
     def mark_complete(self):
         """Mark the task as completed."""
         self.completed = True
-        self.updated_at = datetime.utcnow()
+        self.updated_at = datetime.now(timezone.utc)
 
     def add_tag(self, tag):
         """Add a tag to the task."""
         tag = tag.lower().strip()
         if tag and tag not in self.tags:
             self.tags.append(tag)
-            self.updated_at = datetime.utcnow()
+            self.updated_at = datetime.now(timezone.utc)
 
     def remove_tag(self, tag):
         """Remove a tag from the task."""
         tag = tag.lower().strip()
         if tag in self.tags:
             self.tags.remove(tag)
-            self.updated_at = datetime.utcnow()
+            self.updated_at = datetime.now(timezone.utc)
 
     def __repr__(self):
         status = "done" if self.completed else "pending"

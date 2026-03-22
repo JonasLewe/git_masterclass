@@ -8,7 +8,7 @@ git config --global user.email "you@example.com"
 git config --global init.defaultBranch main
 git config --global core.editor "nvim"             # or vim, code --wait
 git config --global pull.rebase true                # rebase on pull by default
-git config --global merge.conflictstyle diff3       # show base in conflicts
+git config --global merge.conflictstyle zdiff3      # show base in conflicts (Git 2.35+)
 git config --global rerere.enabled true             # remember conflict resolutions
 ```
 
@@ -104,6 +104,8 @@ Working Directory  ──git add──▶  Staging Area  ──git commit──�
 |---------|-------------|
 | `git blame <file>` | Show who changed each line |
 | `git blame -L 10,20 <file>` | Blame specific line range |
+| `git blame --ignore-rev <hash>` | Skip a commit (e.g., formatting) |
+| `git blame --ignore-revs-file .git-blame-ignore-revs` | Skip commits from file |
 | `git bisect start` | Start binary search |
 | `git bisect bad` | Mark current commit as bad |
 | `git bisect good <ref>` | Mark a known good commit |
@@ -116,6 +118,8 @@ Working Directory  ──git add──▶  Staging Area  ──git commit──�
 |---------|-------------|
 | `git stash` | Stash working directory changes |
 | `git stash push -m "msg"` | Stash with a message |
+| `git stash push --staged` | Stash only staged changes (Git 2.35+) |
+| `git stash --keep-index` | Stash all, restore staged to working dir |
 | `git stash list` | List all stashes |
 | `git stash pop` | Apply and remove latest stash |
 | `git stash apply` | Apply latest stash (keep in list) |
@@ -129,7 +133,8 @@ Working Directory  ──git add──▶  Staging Area  ──git commit──�
 |---------|-------------|
 | `git commit --amend` | Fix last commit (message or content) |
 | `git rebase <base>` | Rebase current branch onto base |
-| `git rebase -i <base>` | Interactive rebase |
+| `git rebase -i <base>` | Interactive rebase (pick/reword/edit/squash/fixup/drop) |
+| `git rebase -i --exec "cmd"` | Run command after each rebased commit |
 | `git rebase --abort` | Abort a rebase in progress |
 | `git rebase --continue` | Continue after resolving conflicts |
 | `git revert <commit>` | Create new commit that undoes a commit |
@@ -144,6 +149,7 @@ Working Directory  ──git add──▶  Staging Area  ──git commit──�
 |---------|-------------|
 | `git reflog` | Show where HEAD has been |
 | `git reflog show <branch>` | Show branch's reflog |
+| `git reset --hard ORIG_HEAD` | Undo last reset/merge/rebase (quick recovery) |
 | `git fsck --lost-found` | Find dangling/unreachable objects |
 | `git stash` | Emergency save before risky operations |
 | `git branch backup-name` | Create safety branch before rewriting |
@@ -181,6 +187,15 @@ Working Directory  ──git add──▶  Staging Area  ──git commit──�
 | `git worktree add <path> <branch>` | Create new worktree |
 | `git worktree list` | List all worktrees |
 | `git worktree remove <path>` | Remove a worktree |
+
+## Cleaning Untracked Files
+
+| Command | Description |
+|---------|-------------|
+| `git clean -n` | Dry run: show what would be deleted |
+| `git clean -f` | Delete untracked files |
+| `git clean -fd` | Delete untracked files and directories |
+| `git clean -fdx` | Also delete ignored files (build artifacts) |
 
 ## .gitignore Patterns
 

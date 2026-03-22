@@ -21,4 +21,4 @@ docker-build: ## Build Docker image
 	docker build -f practice_files/infrastructure/Dockerfile -t taskflow .
 
 docker-run: ## Run with Docker Compose
-	cd practice_files/infrastructure && docker-compose up
+	cd practice_files/infrastructure && docker compose up
