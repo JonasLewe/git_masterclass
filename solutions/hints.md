@@ -426,6 +426,367 @@ git tag -a v1.1.0 -m "v1.1.0 - New feature"
 
 ---
 
+## Lesson 20: .gitattributes and Line Endings
+
+### Challenge: Build a .gitattributes for a Multi-Platform Project
+
+**Solution**:
+```bash
+# Create the .gitattributes file:
+cat > .gitattributes << 'EOF'
+# Universal line ending normalization
+* text=auto
+
+# Force specific line endings
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.gif binary
+*.svg binary
+*.psd binary
+
+# LFS (requires git lfs install)
+*.psd filter=lfs diff=lfs merge=lfs -text
+
+# Suppress noisy diffs for minified files
+*.min.js -diff
+*.min.css -diff
+
+# GitHub / Linguist
+dist/* linguist-generated
+vendor/* linguist-vendored
+*.jsx linguist-language=JavaScript
+
+# Merge strategies
+package-lock.json merge=ours
+CHANGELOG.md merge=union
+
+# Archive exclusions
+tests/ export-ignore
+docs/ export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+EOF
+
+# Verify your work:
+git check-attr --all src/app.py
+# src/app.py: text: auto
+
+git check-attr --all scripts/deploy.sh
+# scripts/deploy.sh: text: set, eol: lf
+
+git check-attr --all assets/logo.png
+# assets/logo.png: binary: set, diff: unset, merge: unset, text: unset
+
+git check-attr --all dist/bundle.min.js
+# dist/bundle.min.js: diff: unset, linguist-generated: set
+
+git check-attr --all package-lock.json
+# package-lock.json: merge: ours
+
+# Re-normalize existing files:
+git add --renormalize .
+git status
+# This shows files whose line endings will be corrected on next commit
+```
+
+**Key insight**: The `merge=ours` strategy for `package-lock.json` requires
+a merge driver definition. For a simple "keep ours" behavior, you can set it
+up with: `git config merge.ours.driver true`
+
+**Reset**: Delete the `.gitattributes` file if you want to start over.
+
+---
+
+## Lesson 21: Large Repos and Performance
+
+### Challenge: Monorepo Workflow with Sparse Checkout and Partial Clone
+
+**Solution**:
+```bash
+# Task 1: Clone with partial clone (blobless)
+git clone --filter=blob:none file:///tmp/challenge-mono /tmp/mono-work
+cd /tmp/mono-work
+
+# Task 2: Set up sparse checkout in cone mode
+git sparse-checkout init --cone
+git sparse-checkout set services/api libs/auth
+
+# Task 3: Verify only the right files are on disk
+find . -name "*.py" | sort
+# Should show ONLY:
+#   ./libs/auth/lib.py
+#   ./services/api/app.py
+#   ./services/api/test_app.py
+
+ls services/
+# Should show only: api (not web, worker, admin)
+
+# Task 4: Temporarily add worker, inspect, then remove
+git sparse-checkout add services/worker
+cat services/worker/app.py
+# print('worker')
+
+git sparse-checkout set services/api libs/auth
+# services/worker disappears from disk
+
+# Task 5: Verify full history is available
+git log --oneline
+# Should show the init commit (full history, despite sparse checkout)
+
+# Task 6: Compare repo sizes
+git count-objects -v
+# Note: size-pack will be small because blobs are fetched lazily
+
+# For comparison, do a full clone:
+git clone file:///tmp/challenge-mono /tmp/mono-full
+cd /tmp/mono-full && git count-objects -v
+# size-pack will be larger (all blobs present)
+
+# Task 7: Enable performance optimizations
+cd /tmp/mono-work
+git config core.fsmonitor true
+git config core.untrackedCache true
+git commit-graph write --reachable
+```
+
+**Key insight**: `--filter=blob:none` + sparse checkout is the ideal combo.
+You get full commit history (for log, blame, bisect) but only download file
+contents for the directories you actually work in.
+
+**Reset**: `rm -rf /tmp/challenge-mono /tmp/mono-work /tmp/mono-full`
+
+---
+
+## Lesson 22: History Surgery
+
+### Challenge: Find and Remove the Bloat
+
+**Solution**:
+```bash
+# Task 1: Check initial repo size
+cd /tmp/bloat-challenge
+git count-objects -vH
+# size-pack: ~150 MiB (despite files being "deleted")
+
+# Task 2: Find the largest objects
+git verify-pack -v .git/objects/pack/*.idx \
+    | sort -k 3 -n | tail -5
+# Note the hashes of the two largest objects
+
+# Task 3: Map hashes to filenames
+git rev-list --objects --all | grep <hash-of-largest>
+# assets/video.mp4
+git rev-list --objects --all | grep <hash-of-second>
+# database.dump
+
+# Alternative: use filter-repo --analyze for a quick overview
+pip install git-filter-repo   # if not installed
+git filter-repo --analyze
+cat .git/filter-repo/analysis/blob-shas-and-paths.txt | head -10
+
+# Task 4: Remove both files from entire history
+git filter-repo --invert-paths \
+    --path database.dump \
+    --path assets/video.mp4 \
+    --force
+
+# Task 5: Garbage collect
+git reflog expire --expire=now --all
+git gc --prune=now --aggressive
+
+# Task 6: Check the result
+git count-objects -vH
+# size-pack: a few KiB -- bloat is gone!
+
+# Verify no traces remain:
+git log --oneline --all --diff-filter=A -- database.dump assets/video.mp4
+# No output = files never existed in rewritten history
+```
+
+**Bonus — BFG alternative**:
+```bash
+# If using BFG Repo-Cleaner (Java required):
+java -jar bfg.jar --strip-blobs-bigger-than 1M
+git reflog expire --expire=now --all
+git gc --prune=now --aggressive
+```
+
+**Key insight**: `git rm` only removes files from the current tree. The blobs
+persist in history forever. `git filter-repo` rewrites ALL commits, so this
+changes every commit hash. Coordinate with your team before doing this on a
+shared repo.
+
+**Reset**: Re-run the SETUP commands from the lesson to recreate the bloated repo.
+
+---
+
+## Lesson 23: Submodules and Subtree
+
+### Challenge: Submodule and Subtree Side-by-Side
+
+**Solution**:
+```bash
+# --- SETUP ---
+mkdir /tmp/challenge-lib && cd /tmp/challenge-lib
+git init
+echo "function greet() { return 'hello'; }" > lib.js
+git add . && git commit -m "Initial lib commit"
+
+# --- PART A: Submodule project ---
+mkdir /tmp/challenge-submod && cd /tmp/challenge-submod
+git init && echo "# Submodule Project" > README.md
+git add . && git commit -m "Init"
+
+git submodule add /tmp/challenge-lib vendor/lib
+git commit -m "Add lib submodule"
+
+# Inspect:
+cat .gitmodules
+# [submodule "vendor/lib"]
+#   path = vendor/lib
+#   url = /tmp/challenge-lib
+
+ls vendor/lib/
+# lib.js
+
+# --- PART B: Subtree project ---
+mkdir /tmp/challenge-subtree && cd /tmp/challenge-subtree
+git init && echo "# Subtree Project" > README.md
+git add . && git commit -m "Init"
+
+git subtree add --prefix=vendor/lib /tmp/challenge-lib main --squash
+# Creates a merge commit with squashed library history
+
+ls vendor/lib/
+# lib.js
+
+git log --oneline --graph
+# Shows the squash merge commit
+
+# --- PART C: Update the library ---
+cd /tmp/challenge-lib
+echo "function farewell() { return 'goodbye'; }" >> lib.js
+git add . && git commit -m "Add farewell function"
+
+# Pull into submodule project:
+cd /tmp/challenge-submod
+git submodule update --remote
+git add vendor/lib
+git commit -m "Update lib submodule"
+
+# Pull into subtree project:
+cd /tmp/challenge-subtree
+git subtree pull --prefix=vendor/lib /tmp/challenge-lib main --squash
+
+# --- PART D: Compare ---
+
+# Submodule project log:
+cd /tmp/challenge-submod
+git log --oneline --graph
+# Clean log, but requires "git submodule update" step
+
+# Subtree project log:
+cd /tmp/challenge-subtree
+git log --oneline --graph
+# Has squash merge commits, but no special setup needed
+
+# Verify both have updated content:
+cat /tmp/challenge-submod/vendor/lib/lib.js
+cat /tmp/challenge-subtree/vendor/lib/lib.js
+# Both show greet() and farewell()
+
+# Clone test — submodule:
+git clone /tmp/challenge-submod /tmp/clone-submod
+ls /tmp/clone-submod/vendor/lib/
+# EMPTY! Need: git submodule init && git submodule update
+# Or clone with: git clone --recurse-submodules
+
+# Clone test — subtree:
+git clone /tmp/challenge-subtree /tmp/clone-subtree
+ls /tmp/clone-subtree/vendor/lib/
+# lib.js is there immediately!
+```
+
+**Key insight**: Subtrees are simpler for consumers (just clone and go).
+Submodules give you precise version pinning and cleaner separation. Choose
+subtree for small libraries, submodules for large dependencies that need
+independent versioning.
+
+**Reset**: `rm -rf /tmp/challenge-lib /tmp/challenge-submod /tmp/challenge-subtree /tmp/clone-submod /tmp/clone-subtree`
+
+---
+
+## Lesson 24: Advanced Rebase and Range-Diff
+
+### Challenge: Transplant and Verify
+
+**Solution**:
+```bash
+# --- SETUP ---
+git checkout -b challenge-main main
+echo "main v1" > app.txt && git add . && git commit -m "Init app"
+echo "main v2" >> app.txt && git add . && git commit -m "Update app"
+
+git checkout -b challenge-feature-A
+echo "feature A" > a.txt && git add . && git commit -m "Add feature A"
+echo "feature A v2" >> a.txt && git add . && git commit -m "Improve A"
+
+git checkout -b challenge-feature-B
+echo "feature B" > b.txt && git add . && git commit -m "Add feature B"
+echo "feature B v2" >> b.txt && git add . && git commit -m "Polish B"
+echo "feature B v3" >> b.txt && git add . && git commit -m "Finalize B"
+
+# --- Task 1: Save a backup reference ---
+git branch challenge-backup
+
+# --- Task 2: Transplant feature-B onto challenge-main ---
+# This says: "Take commits reachable from challenge-feature-B but NOT from
+# challenge-feature-A, and replay them onto challenge-main."
+git rebase --onto challenge-main challenge-feature-A challenge-feature-B
+
+# --- Task 3: Verify with range-diff ---
+git range-diff \
+    challenge-feature-A..challenge-backup \
+    challenge-main..challenge-feature-B
+
+# Expected output (all "=" means patches are identical):
+#   1:  abc1234 = 1:  def5678 Add feature B
+#   2:  abc1235 = 2:  def5679 Polish B
+#   3:  abc1236 = 3:  def5680 Finalize B
+
+# --- Task 4: Verify branch structure ---
+git log --oneline --graph challenge-feature-B
+# * <hash> Finalize B
+# * <hash> Polish B
+# * <hash> Add feature B
+# * <hash> Update app
+# * <hash> Init app
+#
+# No "Add feature A" or "Improve A" commits!
+
+# Confirm feature-A commits are NOT in the history:
+git log --oneline challenge-feature-B | grep "feature A"
+# No output = success
+
+# --- CLEANUP ---
+git checkout main
+git branch -D challenge-main challenge-feature-A challenge-feature-B
+git branch -D challenge-backup
+```
+
+**Key insight**: `git rebase --onto` gives you surgical control over where
+commits land. Always use `range-diff` to verify that the patches are preserved
+after a transplant — the "=" marker means the patch content is identical,
+even though the commit hashes changed.
+
+**Reset**: Run the CLEANUP commands above.
+
+---
+
 ## General Tips
 
 ### When Things Go Wrong

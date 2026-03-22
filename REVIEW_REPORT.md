@@ -214,7 +214,12 @@ L03 → L04 Preview ist falsch. Alle "NEXT: Lesson X" Verweise sollten systemati
 25. [x] `git maintenance` in L21 erweitert (10 Zeilen: commit-graph, register/unregister für Multi-Repo) ✓
 
 ### Phase 4: Solutions & Materialien vervollständigen
-26. [ ] Solutions/Hints für Lektionen 20-24 schreiben
+26. [x] Solutions/Hints für Lektionen 20-24 geschrieben ✓
+        - L20: .gitattributes Solution mit Verify-Befehlen + merge=ours Hinweis
+        - L21: Sparse Checkout + Partial Clone Schritt-für-Schritt
+        - L22: Bloat finden + filter-repo + BFG Bonus
+        - L23: Submodule vs Subtree Side-by-Side mit Clone-Test
+        - L24: Transplant + range-diff Verification
 27. [ ] Cheatsheet um L20-24 Konzepte erweitern
 28. [ ] `.env.example` erstellen
 29. [ ] `models.py`: `datetime.utcnow()` → `datetime.now(datetime.UTC)`
